@@ -29,6 +29,11 @@ internal static class ScopeDialog
         panel.Children.Add(rThis);
         panel.Children.Add(rFollowing);
         panel.Children.Add(rAll);
+        panel.Children.Add(new TextBlock
+        {
+            Text = "\"이 일정 및 이후 일정\"을 고르면 구글에서 반복 일정이 둘로 나뉩니다. 그 뒤 \"모든 일정\"은 고른 회차가 속한 쪽에만 적용됩니다.",
+            Foreground = System.Windows.Media.Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+        });
         if (!allowThis)
             panel.Children.Add(new TextBlock { Text = "반복 규칙을 바꾸면 \"이 일정\"만 바꿀 수 없습니다.", Foreground = System.Windows.Media.Brushes.Gray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
 

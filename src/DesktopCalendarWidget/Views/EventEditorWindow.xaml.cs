@@ -134,11 +134,21 @@ public partial class EventEditorWindow : Window
         UpdateVisibility();
     }
 
-    /// <summary>시작을 바꾸면 길이를 유지한 채 종료도 옮김</summary>
+    /// <summary>
+    /// 시작을 바꾸면 길이를 유지한 채 종료도 옮김.
+    /// 목록에서 시각을 고르면 SelectionChanged가 글자(Text)가 바뀌기 전에 오므로, 글자가 바뀐 뒤에 계산 (3-3 확인 19번)
+    /// </summary>
     private void OnStartChanged(object sender, EventArgs e)
     {
         if (_loading) return;
-        if (TryRead(out var start, out _, quiet: true))
+        bool dateChanged = sender == StartDate;
+        Dispatcher.BeginInvoke(() => ApplyStartChange(dateChanged), System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private void ApplyStartChange(bool dateChanged)
+    {
+        if (_loading) return;
+        if (TryReadStart(out var start))
         {
             var end = start + _duration;
             _loading = true;
@@ -146,14 +156,27 @@ public partial class EventEditorWindow : Window
             EndTime.Text = end.ToString("HH:mm");
             _loading = false;
         }
-        if (sender == StartDate) FillRepeatItems(SelectedFrequency);
+        if (dateChanged) FillRepeatItems(SelectedFrequency);
     }
 
     /// <summary>종료를 직접 바꾸면 그 길이를 기억 (다음에 시작을 옮길 때 유지)</summary>
     private void OnEndChanged(object sender, EventArgs e)
     {
         if (_loading) return;
-        if (TryRead(out var start, out var end, quiet: true) && end >= start) _duration = end - start;
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (!_loading && TryRead(out var start, out var end, quiet: true) && end >= start) _duration = end - start;
+        }, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    private bool TryReadStart(out DateTime start)
+    {
+        start = default;
+        if (StartDate.SelectedDate is not { } sd) return false;
+        if (AllDay) { start = sd.Date; return true; }
+        if (!TryTime(StartTime.Text, out var st)) return false;
+        start = sd.Date + st;
+        return true;
     }
 
     private void OnRepeatChanged(object sender, SelectionChangedEventArgs e) { if (!_loading) UpdateVisibility(); }
