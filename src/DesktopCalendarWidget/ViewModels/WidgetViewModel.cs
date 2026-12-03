@@ -74,6 +74,10 @@ public sealed partial class WidgetViewModel : ObservableObject
     public event Action<string>? NoticeRequested;
     public event Action? MenuRequested;
     public event Action? AccountRequested;
+    /// <summary>일정 편집 창: (기존 일정 또는 null, 새 일정 날짜)</summary>
+    public event Action<CalendarEvent?, DateOnly>? EventEditRequested;
+    /// <summary>할 일 편집 창: (기존 할 일 또는 null, 새 할 일 마감일)</summary>
+    public event Action<TaskItem?, DateOnly?>? TaskEditRequested;
     public event Action? ImportRangeRequested;
 
     // ------------------------------------------------------------------ 명령
@@ -129,7 +133,21 @@ public sealed partial class WidgetViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void AddTask() => NoticeRequested?.Invoke("할 일 추가·수정은 3-3 단계에서 제공됩니다. 지금은 완료 체크만 됩니다.");
+    private void AddTask() => TaskEditRequested?.Invoke(null, null);
+
+    /// <summary>새 일정 기본 날짜: 오늘을 보고 있으면 오늘, 아니면 보는 달 1일</summary>
+    public DateOnly DefaultNewDate => IsViewingTodayMonth ? _today : ViewedMonth.FirstDay;
+
+    public void AddEvent(DateOnly date) => EventEditRequested?.Invoke(null, date);
+    public void AddTaskOn(DateOnly? due) => TaskEditRequested?.Invoke(null, due);
+    public void EditTask(TaskItem task) => TaskEditRequested?.Invoke(task, task.Due);
+
+    /// <summary>칸의 막대·목록 줄 클릭</summary>
+    public void EditItem(DayItem item, DateOnly date)
+    {
+        if (item.Task is { } t) EditTask(t);
+        else if (item.Event is { } e) EventEditRequested?.Invoke(e, date);
+    }
 
     [RelayCommand]
     private void ImportRange() => ImportRangeRequested?.Invoke();

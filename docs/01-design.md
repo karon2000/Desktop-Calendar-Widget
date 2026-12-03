@@ -402,6 +402,8 @@ PoC 검증 항목: Win+D 2회, Win+M, 바탕화면 아이콘 클릭·드래그, 
 > - 실행 인수 `--fake` = 3-1 가짜 데이터로 화면 확인.
 > - (3-2 2차) 칸 안 항목은 구글 캘린더 월 보기처럼 **색 막대 + 막대 안 글자**. 여러 날 일정은 주 단위로 이어진 막대 (`Core/Calendar/MonthLayoutBuilder` 줄 배정, `Controls/EventLayer`가 한 번에 그림). 공휴일이 있는 주는 행 전체가 한 줄을 공휴일 이름에 내줌.
 > - 할 일 조회는 ① 미완료 ② `completedMin` 이후 완료 두 번으로 나눔 (한 번에 주면 미완료가 빠짐).
+> - 구글 할 일 API는 **반복 할 일의 현재 회차를 돌려주지 않음** (3-2 확인에서 확인). 반복되는 항목은 반복 일정으로 등록하도록 안내.
+> - (3-3) 편집: `Core/Editing` — `RepeatRule`(RRULE 읽기·쓰기, 복잡한 규칙은 원문 유지), `CalendarEditor`(범위별 저장·삭제, "이후 모두" 실패 시 되돌림), `EventJson`. 창: `EventEditorWindow`, `TaskEditorWindow`, `ScopeDialog`. 막대 클릭 = 편집, 빈 곳 클릭 = 그날 목록.
 
 ### 7.1 인증
 - 스코프: `calendar.events`, `calendar.calendarlist.readonly`, `tasks`

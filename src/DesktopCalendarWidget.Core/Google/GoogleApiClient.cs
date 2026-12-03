@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using DesktopCalendarWidget.Core.Diagnostics;
 using DesktopCalendarWidget.Core.Domain;
+using DesktopCalendarWidget.Core.Editing;
 
 namespace DesktopCalendarWidget.Core.Google;
 
@@ -101,6 +102,111 @@ public sealed class GoogleApiClient : IGoogleApi
                ?? task with { IsCompleted = completed, CompletedAt = completed ? DateTime.Now : null };
     }
 
+    // ------------------------------------------------------------------ 편집 (3-3)
+
+    private static string EventUrl(string calendarId, string? eventId = null) =>
+        $"{CalendarBase}/calendars/{Uri.EscapeDataString(calendarId)}/events" + (eventId is null ? "" : "/" + Uri.EscapeDataString(eventId));
+
+    private static StringContent JsonBody(string json) => new(json, Encoding.UTF8, "application/json");
+
+    public async Task<FullEvent> GetEventAsync(string calendarId, string eventId, CancellationToken ct)
+    {
+        using var doc = await SendAsync("events.get", () => new HttpRequestMessage(HttpMethod.Get,
+            EventUrl(calendarId, eventId) + "?fields=" + Uri.EscapeDataString(EventJson.Fields)), ct).ConfigureAwait(false);
+        return EventJson.Parse(doc.RootElement, calendarId);
+    }
+
+    public async Task<string> InsertEventAsync(string calendarId, string json, CancellationToken ct)
+    {
+        using var doc = await SendAsync("events.insert", () => new HttpRequestMessage(HttpMethod.Post, EventUrl(calendarId) + "?fields=id")
+        {
+            Content = JsonBody(json),
+        }, ct).ConfigureAwait(false);
+        return GoogleMapper.Str(doc.RootElement, "id") ?? "";
+    }
+
+    public async Task PatchEventAsync(string calendarId, string eventId, string json, CancellationToken ct)
+    {
+        using var _ = await SendAsync("events.patch", () => new HttpRequestMessage(HttpMethod.Patch, EventUrl(calendarId, eventId) + "?fields=id")
+        {
+            Content = JsonBody(json),
+        }, ct).ConfigureAwait(false);
+    }
+
+    public async Task MoveEventAsync(string calendarId, string eventId, string destinationCalendarId, CancellationToken ct)
+    {
+        using var _ = await SendAsync("events.move", () => new HttpRequestMessage(HttpMethod.Post,
+            EventUrl(calendarId, eventId) + "/move?fields=id&destination=" + Uri.EscapeDataString(destinationCalendarId)), ct).ConfigureAwait(false);
+    }
+
+    public async Task DeleteEventAsync(string calendarId, string eventId, CancellationToken ct)
+    {
+        try
+        {
+            using var _ = await SendAsync("events.delete", () => new HttpRequestMessage(HttpMethod.Delete, EventUrl(calendarId, eventId)), ct).ConfigureAwait(false);
+        }
+        catch (GoogleApiException ex) when (ex.StatusCode is 404 or 410)
+        {
+            CoreLog.Info("events.delete: 이미 삭제됨");
+        }
+    }
+
+    public async Task<string?> GetCalendarTimeZoneAsync(string calendarId, CancellationToken ct)
+    {
+        using var doc = await SendAsync("calendars.get", () => new HttpRequestMessage(HttpMethod.Get,
+            $"{CalendarBase}/calendars/{Uri.EscapeDataString(calendarId)}?fields=timeZone"), ct).ConfigureAwait(false);
+        return GoogleMapper.Str(doc.RootElement, "timeZone");
+    }
+
+    private static string TaskUrl(string listId, string? taskId = null) =>
+        $"{TasksBase}/lists/{Uri.EscapeDataString(listId)}/tasks" + (taskId is null ? "" : "/" + Uri.EscapeDataString(taskId));
+
+    /// <summary>마감일은 날짜만 의미 있음 → 그날 0시 UTC로 보냄 (구글 할 일 앱과 같은 형식)</summary>
+    internal static string TaskJson(TaskDraft d) => new System.Text.Json.Nodes.JsonObject
+    {
+        ["title"] = d.Title.Trim(),
+        ["notes"] = d.Notes ?? "",
+        ["due"] = d.Due is { } due ? due.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) + "T00:00:00.000Z" : null,
+    }.ToJsonString();
+
+    public async Task<TaskItem> InsertTaskAsync(TaskDraft draft, CancellationToken ct)
+    {
+        using var doc = await SendAsync("tasks.insert", () => new HttpRequestMessage(HttpMethod.Post, TaskUrl(draft.ListId))
+        {
+            Content = JsonBody(TaskJson(draft)),
+        }, ct).ConfigureAwait(false);
+        return GoogleMapper.ToTask(doc.RootElement, draft.ListId) ?? throw new GoogleApiException(0, "invalidTaskResponse");
+    }
+
+    /// <summary>같은 목록이면 patch, 다른 목록이면 새 목록에 만들고(완료 상태 유지) 원래 것을 지움</summary>
+    public async Task<TaskItem> UpdateTaskAsync(TaskItem original, TaskDraft draft, CancellationToken ct)
+    {
+        if (draft.ListId != original.ListId)
+        {
+            var created = await InsertTaskAsync(draft, ct).ConfigureAwait(false);
+            if (original.IsCompleted) created = await SetTaskCompletedAsync(created, true, ct).ConfigureAwait(false);
+            await DeleteTaskAsync(original, ct).ConfigureAwait(false);
+            return created;
+        }
+        using var doc = await SendAsync("tasks.patch", () => new HttpRequestMessage(HttpMethod.Patch, TaskUrl(original.ListId, original.Id))
+        {
+            Content = JsonBody(TaskJson(draft)),
+        }, ct).ConfigureAwait(false);
+        return GoogleMapper.ToTask(doc.RootElement, original.ListId) ?? throw new GoogleApiException(0, "invalidTaskResponse");
+    }
+
+    public async Task DeleteTaskAsync(TaskItem task, CancellationToken ct)
+    {
+        try
+        {
+            using var _ = await SendAsync("tasks.delete", () => new HttpRequestMessage(HttpMethod.Delete, TaskUrl(task.ListId, task.Id)), ct).ConfigureAwait(false);
+        }
+        catch (GoogleApiException ex) when (ex.StatusCode is 404 or 410)
+        {
+            CoreLog.Info("tasks.delete: 이미 삭제됨");
+        }
+    }
+
     // ------------------------------------------------------------------ 공통
 
     private async IAsyncEnumerable<JsonElement> PagesAsync(string kind, string url,
@@ -149,6 +255,8 @@ public sealed class GoogleApiClient : IGoogleApi
 
             using (res)
             {
+                if (res.IsSuccessStatusCode && (res.StatusCode == HttpStatusCode.NoContent || res.Content.Headers.ContentLength == 0))
+                    return JsonDocument.Parse("{}");
                 if (res.IsSuccessStatusCode)
                     return await JsonDocument.ParseAsync(await res.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), cancellationToken: ct).ConfigureAwait(false);
 

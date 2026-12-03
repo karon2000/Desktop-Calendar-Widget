@@ -153,7 +153,8 @@
                 </Button>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding DueText, Mode=OneTime}" Style="{StaticResource ItemText}"
                            Foreground="{DynamicResource SubTextBrush}" Margin="6,0,0,0"/>
-                <TextBlock x:Name="Title" Text="{Binding Title, Mode=OneTime}" Style="{StaticResource ItemText}"/>
+                <TextBlock x:Name="Title" Text="{Binding Title, Mode=OneTime}" Style="{StaticResource ItemText}"
+                           Background="Transparent" Cursor="Hand" MouseLeftButtonUp="OnTaskRowClick" ToolTip="클릭하면 수정"/>
             </DockPanel>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsCompleted, Mode=OneTime}" Value="True">

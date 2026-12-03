@@ -9,6 +9,8 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using DesktopCalendarWidget.Core.Data;
 using DesktopCalendarWidget.Core.Diagnostics;
+using DesktopCalendarWidget.Core.Domain;
+using DesktopCalendarWidget.Core.Editing;
 using DesktopCalendarWidget.Core.Google;
 using DesktopCalendarWidget.Core.Settings;
 using DesktopCalendarWidget.Core.Storage;
@@ -40,6 +42,7 @@ public partial class App : Application
     private ICalendarDataSource? _source;
     private SyncEngine? _engine;
     private GoogleAccount? _account;
+    private CalendarEditor? _editor;
     private AccountWindow? _accountWindow;
     private RangeImportWindow? _importWindow;
     private bool _failureNotified;
@@ -94,7 +97,9 @@ public partial class App : Application
             var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd($"DesktopCalendarWidget/{typeof(App).Assembly.GetName().Version}");
             _account = new GoogleAccount(store, http);
-            _engine = new SyncEngine(new GoogleApiClient(http, _account), _account, store, _settings.Account);
+            var api = new GoogleApiClient(http, _account);
+            _engine = new SyncEngine(api, _account, store, _settings.Account);
+            _editor = new CalendarEditor(api, _engine, LocalIanaTimeZone());
             _engine.SetNetworkAvailable(NetworkInterface.GetIsNetworkAvailable());
             _engine.Changed += (_, _) => Dispatcher.BeginInvoke(CheckSyncFailure);
             _account.Changed += (_, _) => Dispatcher.BeginInvoke(() => _vm?.ShowSnapshot());
@@ -105,6 +110,8 @@ public partial class App : Application
         _vm = new WidgetViewModel(_source, _settings, SaveSettings);
         _vm.AccountRequested += ShowAccountWindow;
         _vm.ImportRangeRequested += ShowImportWindow;
+        _vm.EventEditRequested += OpenEventEditor;
+        _vm.TaskEditRequested += OpenTaskEditor;
 
         CreateWidget();
 
@@ -151,6 +158,117 @@ public partial class App : Application
         _accountWindow.Closed += (_, _) => _accountWindow = null;
         _accountWindow.Show();
         _accountWindow.Activate();
+    }
+
+    // ------------------------------------------------------------------ 편집 창 (3-3)
+
+    /// <summary>반복 일정에 넣을 시간대 (Windows ID → IANA). 실패하면 캘린더 시간대를 씀</summary>
+    private static string? LocalIanaTimeZone()
+    {
+        try
+        {
+            var local = TimeZoneInfo.Local;
+            if (local.HasIanaId) return local.Id;
+            return TimeZoneInfo.TryConvertWindowsIdToIanaId(local.Id, out var iana) ? iana : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>편집할 수 있는 상태인지 (가짜 데이터·로그인 안 됨·오프라인이면 안내)</summary>
+    private bool CanEdit()
+    {
+        if (_editor is null)
+        {
+            MessageBox.Show("가짜 데이터 모드(--fake)에서는 등록·수정할 수 없습니다.", "Desktop Calendar Widget");
+            return false;
+        }
+        try
+        {
+            _editor.Engine.EnsureCanEdit();
+            return true;
+        }
+        catch (AuthRequiredException)
+        {
+            MessageBox.Show("먼저 구글 계정에 로그인하세요 (상단 ④ 계정 아이콘).", "Desktop Calendar Widget");
+            ShowAccountWindow();
+        }
+        catch (OfflineException ex)
+        {
+            MessageBox.Show(ex.Message + "\n인터넷에 연결되면 다시 시도하세요.", "Desktop Calendar Widget");
+        }
+        return false;
+    }
+
+    private async void OpenEventEditor(CalendarEvent? existing, DateOnly date)
+    {
+        if (!CanEdit()) return;
+        var editor = _editor!;
+        var writable = editor.Engine.WritableCalendars;
+        if (writable.Count == 0 && existing is null)
+        {
+            MessageBox.Show("쓸 수 있는 캘린더가 없습니다. 동기화 후 다시 시도하세요.", "Desktop Calendar Widget");
+            return;
+        }
+
+        EventEditContext? ctx = null;
+        EventDraft draft;
+        if (existing is not null)
+        {
+            System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+            try
+            {
+                ctx = await editor.LoadEventAsync(existing);
+                draft = ctx.Draft;
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"일정 불러오기 실패 ({ex.GetType().Name})");
+                MessageBox.Show(ex is OfflineException ? "오프라인 상태라 일정을 열 수 없습니다." : "일정을 불러오지 못했습니다. 동기화 후 다시 시도하세요.",
+                    "Desktop Calendar Widget");
+                return;
+            }
+            finally
+            {
+                System.Windows.Input.Mouse.OverrideCursor = null;
+            }
+        }
+        else
+        {
+            // 새 일정: 오늘이면 다음 정시, 다른 날이면 오전 9시부터 1시간
+            DateTime start = date == DateOnly.FromDateTime(DateTime.Today)
+                ? DateTime.Today.AddHours(Math.Min(23, DateTime.Now.Hour + 1))
+                : date.ToDateTime(new TimeOnly(9, 0));
+            string defaultCal = writable.FirstOrDefault(c => c.Id == _settings.Account.DefaultCalendarId)?.Id
+                                ?? writable.FirstOrDefault(c => c.IsPrimary)?.Id ?? writable[0].Id;
+            draft = new EventDraft { Title = "", CalendarId = defaultCal, Start = start, End = start.AddHours(1) };
+        }
+
+        var window = new EventEditorWindow(editor, ctx, draft, writable);
+        window.Closed += (_, _) => MemoryTrimmer.TrimSoon(TimeSpan.FromSeconds(5));
+        window.Show();
+        window.Activate();
+    }
+
+    private void OpenTaskEditor(TaskItem? task, DateOnly? due)
+    {
+        if (!CanEdit()) return;
+        var lists = _editor!.Engine.AllTaskLists;
+        if (lists.Count == 0)
+        {
+            MessageBox.Show("할 일 목록이 없습니다. 동기화 후 다시 시도하세요.", "Desktop Calendar Widget");
+            return;
+        }
+        // 기본 목록: 설정값 → 패널에서 고른 목록 → 첫 목록 (구글 기본 목록)
+        string listId = lists.Any(l => l.Id == _settings.Account.DefaultTaskListId) ? _settings.Account.DefaultTaskListId
+            : lists.Any(l => l.Id == _settings.TaskPanel.SelectedListId) ? _settings.TaskPanel.SelectedListId
+            : lists[0].Id;
+        var window = new TaskEditorWindow(_editor, task, due, lists, listId);
+        window.Closed += (_, _) => MemoryTrimmer.TrimSoon(TimeSpan.FromSeconds(5));
+        window.Show();
+        window.Activate();
     }
 
     private void ShowImportWindow()

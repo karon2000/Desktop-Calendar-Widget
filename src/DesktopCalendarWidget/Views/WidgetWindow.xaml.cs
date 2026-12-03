@@ -364,9 +364,22 @@ public partial class WidgetWindow : Window
             _vm.ToggleTaskCommand.Execute(task);
             return;
         }
-        var list = new DayListWindow(cell, _vm);
+        if (item is not null)
+        {
+            _vm.EditItem(item.Item, cell.Date);   // 막대 클릭 → 편집 창
+            return;
+        }
+        var list = new DayListWindow(cell, _vm);   // 빈 곳 클릭 → 그날 목록
         list.Closed += (_, _) => MemoryTrimmer.TrimSoon(TimeSpan.FromSeconds(5));
         list.ShowNear();
+    }
+
+    /// <summary>할 일 패널의 제목 클릭 → 편집</summary>
+    private void OnTaskRowClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_drag is not null || sender is not FrameworkElement { DataContext: TaskRowViewModel row }) return;
+        e.Handled = true;
+        _vm.EditTask(row.Task);
     }
 
     // ------------------------------------------------------------------ 연·월 선택
@@ -470,6 +483,9 @@ public partial class WidgetWindow : Window
         Add("지금 동기화", () => _vm.RefreshCommand.Execute(null));
         Add("오늘로 이동", () => _vm.GoTodayCommand.Execute(null));
         Add(_vm.IsTaskPanelOpen ? "할 일 패널 닫기" : "할 일 패널 열기", () => _vm.ToggleTaskPanelCommand.Execute(null));
+        menu.Items.Add(new Separator());
+        Add("일정 추가", () => _vm.AddEvent(_vm.DefaultNewDate));
+        Add("할 일 추가", () => _vm.AddTaskOn(null));
         menu.Items.Add(new Separator());
         var settingsItem = Add("설정 (3-4 단계)", () => { });
         settingsItem.IsEnabled = false;

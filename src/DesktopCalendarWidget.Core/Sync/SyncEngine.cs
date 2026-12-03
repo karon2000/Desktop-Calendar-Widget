@@ -445,6 +445,65 @@ public sealed class SyncEngine : ICalendarDataSource
         RaiseChanged();
     }
 
+    // ------------------------------------------------------------------ 편집 지원 (3-3)
+
+    /// <summary>편집 전 확인: 로그인·온라인이 아니면 예외 (오프라인 편집은 막음 — 큐잉 없음)</summary>
+    public void EnsureCanEdit()
+    {
+        if (!IsSignedIn) throw new AuthRequiredException("구글 계정에 로그인하지 않았습니다.");
+        lock (_gate)
+            if (!_networkAvailable || _offline) throw new OfflineException("오프라인 상태에서는 등록·수정·삭제할 수 없습니다.");
+    }
+
+    /// <summary>편집 API 호출이 연결 실패로 끝났을 때</summary>
+    public void MarkOffline()
+    {
+        lock (_gate) _offline = true;
+        RaiseChanged();
+    }
+
+    /// <summary>메모리에 올라와 있는 달 (반복 일정 수정 후 다시 받을 범위)</summary>
+    public IReadOnlyList<YearMonth> LoadedMonths
+    {
+        get { lock (_gate) return _months.Keys.OrderBy(m => m).ToList(); }
+    }
+
+    /// <summary>편집 후 해당 달을 바로 다시 받음 (최근 받은 달도 다시)</summary>
+    public Task RefreshMonthsAsync(IReadOnlyCollection<YearMonth> months, CancellationToken ct = default) =>
+        RunAsync(months, full: false, skipRecent: false, progress: null, ct);
+
+    /// <summary>할 일 편집 결과를 바로 반영 (다시 받지 않음)</summary>
+    public void ApplyTask(TaskItem? upsert, TaskItem? removed)
+    {
+        lock (_gate)
+        {
+            if (removed is not null) _tasks.RemoveAll(t => t.Id == removed.Id && t.ListId == removed.ListId);
+            if (upsert is not null)
+            {
+                int i = _tasks.FindIndex(t => t.Id == upsert.Id && t.ListId == upsert.ListId);
+                if (i >= 0) _tasks[i] = upsert; else _tasks.Add(upsert);
+            }
+        }
+        SaveTasks();
+        RaiseChanged();
+    }
+
+    /// <summary>쓰기 가능한 캘린더 (편집 창 목록). 표시 중인 것이 먼저, 기본 캘린더가 맨 앞</summary>
+    public IReadOnlyList<Domain.CalendarInfo> WritableCalendars
+    {
+        get
+        {
+            lock (_gate)
+            {
+                var visible = VisibleCalendarIds();
+                return _calendars.Select(c => c.Info)
+                    .Where(c => c.CanWrite && c.Id != _settings.HolidayCalendarId)
+                    .OrderByDescending(c => c.IsPrimary).ThenByDescending(c => visible.Contains(c.Id))
+                    .ToList();
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ 캐시
 
     /// <summary>로그아웃·다른 계정 로그인: 메모리와 캐시 파일 모두 삭제 (개인 데이터)</summary>

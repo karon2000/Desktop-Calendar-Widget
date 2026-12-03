@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using DesktopCalendarWidget.Core.Domain;
+using DesktopCalendarWidget.Core.Editing;
 using DesktopCalendarWidget.Core.Google;
 using DesktopCalendarWidget.Core.Settings;
 using DesktopCalendarWidget.Core.Storage;
@@ -240,6 +241,64 @@ internal sealed class FakeGoogleApi : IGoogleApi
     {
         if (Offline) throw new OfflineException("x");
         return Task.FromResult(task with { IsCompleted = completed, CompletedAt = completed ? DateTime.Now : null });
+    }
+
+    // ---- 편집: 호출 기록
+    public List<string> Calls { get; } = new();
+    public Dictionary<string, FullEvent> Full { get; } = new();
+    public bool FailInsert { get; set; }
+
+    public Task<FullEvent> GetEventAsync(string calendarId, string eventId, CancellationToken ct)
+    {
+        Calls.Add($"get {eventId}");
+        return Task.FromResult(Full[eventId]);
+    }
+
+    public Task<string> InsertEventAsync(string calendarId, string json, CancellationToken ct)
+    {
+        Calls.Add($"insert {calendarId} {json}");
+        if (FailInsert) throw new GoogleApiException(500, "backendError");
+        return Task.FromResult("new1");
+    }
+
+    public Task PatchEventAsync(string calendarId, string eventId, string json, CancellationToken ct)
+    {
+        if (Offline) throw new OfflineException("x");
+        Calls.Add($"patch {eventId} {json}");
+        return Task.CompletedTask;
+    }
+
+    public Task MoveEventAsync(string calendarId, string eventId, string destinationCalendarId, CancellationToken ct)
+    {
+        Calls.Add($"move {eventId} {destinationCalendarId}");
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteEventAsync(string calendarId, string eventId, CancellationToken ct)
+    {
+        Calls.Add($"delete {eventId}");
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> GetCalendarTimeZoneAsync(string calendarId, CancellationToken ct) => Task.FromResult<string?>("Asia/Seoul");
+
+    public Task<TaskItem> InsertTaskAsync(TaskDraft draft, CancellationToken ct)
+    {
+        Calls.Add($"task.insert {draft.ListId}");
+        return Task.FromResult(new TaskItem { Id = "nt", ListId = draft.ListId, Title = draft.Title, Due = draft.Due, Notes = draft.Notes });
+    }
+
+    public Task<TaskItem> UpdateTaskAsync(TaskItem original, TaskDraft draft, CancellationToken ct)
+    {
+        Calls.Add($"task.update {original.Id} {draft.ListId}");
+        string id = draft.ListId == original.ListId ? original.Id : "moved";
+        return Task.FromResult(original with { Id = id, ListId = draft.ListId, Title = draft.Title, Due = draft.Due, Notes = draft.Notes });
+    }
+
+    public Task DeleteTaskAsync(TaskItem task, CancellationToken ct)
+    {
+        Calls.Add($"task.delete {task.Id}");
+        return Task.CompletedTask;
     }
 }
 

@@ -17,15 +17,21 @@ public partial class DayListWindow : Window
 {
     private static readonly CultureInfo Ko = CultureInfo.GetCultureInfo("ko-KR");
 
-    public DayListWindow(DayCellViewModel cell, WidgetViewModel _)
+    private readonly DayCellViewModel _cell;
+    private readonly WidgetViewModel _vm;
+
+    public DayListWindow(DayCellViewModel cell, WidgetViewModel vm)
     {
         InitializeComponent();
+        _cell = cell;
+        _vm = vm;
         DateOnly d = cell.Date;
         Header.Text = $"{d.Month}월 {d.Day}일 ({Ko.DateTimeFormat.GetAbbreviatedDayName(d.DayOfWeek)})";
         SubHeader.Text = string.Join("  ", new[] { cell.LunarText, cell.HolidayText }.Where(s => s is not null));
         if (SubHeader.Text.Length == 0) SubHeader.Visibility = Visibility.Collapsed;
 
         var rows = cell.AllItems.Select(i => new Row(
+            i,
             i.DisplayText,
             DayItemViewModel.BrushFor(i.ColorHex),
             i.Kind == DayItemKind.Event ? TimeText(i, d) : "",
@@ -33,7 +39,9 @@ public partial class DayListWindow : Window
         List.ItemsSource = rows;
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        Deactivated += (_, _) => { if (IsLoaded) Close(); };
+        bool closing = false;
+        Closing += (_, _) => closing = true;
+        Deactivated += (_, _) => { if (IsLoaded && !closing) Close(); };
     }
 
     private static string TimeText(DayItem item, DateOnly day)
@@ -69,5 +77,25 @@ public partial class DayListWindow : Window
 
     private void OnClose(object sender, RoutedEventArgs e) => Close();
 
-    private sealed record Row(string Text, Brush Bar, string Time, bool IsCompleted);
+    // 편집 창을 열면 이 창은 닫음 (어차피 비활성화되면 닫힘)
+    private void OnRowClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: Row row }) return;
+        Close();
+        _vm.EditItem(row.Item, _cell.Date);
+    }
+
+    private void OnAddEvent(object sender, RoutedEventArgs e)
+    {
+        Close();
+        _vm.AddEvent(_cell.Date);
+    }
+
+    private void OnAddTask(object sender, RoutedEventArgs e)
+    {
+        Close();
+        _vm.AddTaskOn(_cell.Date);
+    }
+
+    public sealed record Row(DayItem Item, string Text, Brush Bar, string Time, bool IsCompleted);
 }
