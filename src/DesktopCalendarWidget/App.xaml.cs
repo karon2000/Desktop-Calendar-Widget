@@ -130,7 +130,12 @@ public partial class App : Application
         _vm.ShowSnapshot();
         _ = _vm.SyncNowAsync();
         _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(_settings.Behavior.SyncIntervalMinutes) };
-        _syncTimer.Tick += (_, _) => _ = _vm.SyncNowAsync();
+        _syncTimer.Tick += (_, _) =>
+        {
+            AppLog.Info($"자동 동기화 ({_settings.Behavior.SyncIntervalMinutes}분 간격)");
+            _ = _vm.SyncNowAsync();
+        };
+        AppLog.Info($"자동 동기화 간격: {_settings.Behavior.SyncIntervalMinutes}분");
         _syncTimer.Start();
 
         // 자동 실행: 설정값에 맞춰 등록·해제 (실행 파일을 옮겼으면 경로 갱신)
@@ -330,11 +335,21 @@ public partial class App : Application
     /// <summary>설정 값을 위젯에 바로 반영 (설정 창 미리보기·취소 복원)</summary>
     private void ApplySettings()
     {
+        ApplySyncInterval();
         ThemeResources.Apply(Resources, _settings.Appearance);
         _widget?.ApplySettings();
         _vm?.ReapplySettings();
+    }
+
+    private void ApplySyncInterval()
+    {
+        if (_syncTimer is null) return;
         var interval = TimeSpan.FromMinutes(_settings.Behavior.SyncIntervalMinutes);
-        if (_syncTimer is not null && _syncTimer.Interval != interval) _syncTimer.Interval = interval;
+        if (_syncTimer.Interval == interval) return;
+        _syncTimer.Stop();
+        _syncTimer.Interval = interval;
+        _syncTimer.Start();
+        AppLog.Info($"자동 동기화 간격: {_settings.Behavior.SyncIntervalMinutes}분");
     }
 
     // ------------------------------------------------------------------ 위젯

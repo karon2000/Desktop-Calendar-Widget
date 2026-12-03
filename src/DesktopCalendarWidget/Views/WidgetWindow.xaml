@@ -46,6 +46,7 @@
 
         <Style x:Key="Glyph" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="{DynamicResource IconFontSize}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 

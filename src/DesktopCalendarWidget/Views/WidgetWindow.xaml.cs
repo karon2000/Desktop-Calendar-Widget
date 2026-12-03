@@ -91,7 +91,14 @@ public partial class WidgetWindow : Window
 
         _watcher = new ModifierKeyWatcher(_settings.Behavior.Modifier, () =>
             IsVisible && !UserHidden ? Pinner.GetScreenBounds() : null);
-        _watcher.Changed += () => _clickThrough.SetModifierActive(_watcher.ModifierDown && _watcher.CursorOver);
+        _watcher.Changed += () =>
+        {
+            bool active = _watcher.ModifierDown && _watcher.CursorOver;
+            _clickThrough.SetModifierActive(active);
+            // 바탕화면 고정을 끈 경우: 조작 키를 누르면 다른 창 위로 올라옴 (포커스는 가져오지 않음)
+            if (active && !_settings.Behavior.PinToDesktop)
+                SetWindowPos(_hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        };
         _watcher.Start();
 
         _cal = WindowPlacementService.Resolve(_settings.Placement, RefWidthDip, RefHeightDip);
@@ -186,12 +193,15 @@ public partial class WidgetWindow : Window
 
         double scale = Math.Clamp(Math.Min(w / RefWidthDip, h / RefHeightDip), 0.75, 2.5);
         double font = Math.Round(_settings.Appearance.BaseFontSize * scale * 2) / 2; // 0.5pt 단위
+        // 아이콘은 기본 글자 크기 설정과 관계없이 처음 값(12) 기준 — 위젯 크기에만 따라 바뀜
+        double icon = Math.Round(AppearanceSettings.DefaultFontSize * scale * 2) / 2;
+        Resources["IconFontSize"] = icon;
         if (Math.Abs(font - _appliedFont) < 0.01) return;
         _appliedFont = font;
 
         FontSize = font;
         Resources["ItemLineHeight"] = Math.Ceiling(font * 1.4);
-        TopBar.Height = Math.Ceiling(font * 2.5);
+        TopBar.Height = Math.Ceiling(Math.Max(font, icon) * 2.5);
         HeaderRow.Height = Math.Ceiling(font * 1.9);
         TitleFontSize = Math.Round(font * 1.35);
         Dispatcher.BeginInvoke(UpdateMaxLines, DispatcherPriority.Loaded);

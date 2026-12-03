@@ -57,7 +57,10 @@ public partial class SettingsWindow : Window
         _origDefaultList = settings.Account.DefaultTaskListId;
         _origCalendarColors = new Dictionary<string, string>(settings.Account.CalendarColors);
 
+        // XAML을 읽는 동안 슬라이더가 0 → 최소값(8)으로 보정되며 ValueChanged가 오므로 그동안 무시
+        _loading = true;
         InitializeComponent();
+        _loading = false;
 
         AddColor("평일 배경", a => a.WeekdayBackground, (a, v) => a.WeekdayBackground = v);
         AddColor("주말 배경", a => a.WeekendBackground, (a, v) => a.WeekendBackground = v);

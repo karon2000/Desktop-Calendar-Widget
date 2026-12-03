@@ -40,7 +40,8 @@ public sealed class AppearanceSettings
     public string TaskBarColor { get; set; } = DefaultTaskColor;
     public const string DefaultTaskColor = "#6D8FE0";
     public string FontFamily { get; set; } = "Malgun Gothic";
-    public double BaseFontSize { get; set; } = 12;
+    public double BaseFontSize { get; set; } = DefaultFontSize;
+    public const double DefaultFontSize = 12;
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public DayOfWeek FirstDayOfWeek { get; set; } = DayOfWeek.Sunday;
