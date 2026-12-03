@@ -378,6 +378,8 @@ public partial class WidgetWindow : Window
     {
         if (_drag is not null || sender is not FrameworkElement { DataContext: DayCellViewModel cell }) return;
         e.Handled = true;
+        // 편집 창이 열려 있으면 칸을 눌러도 아무 창도 새로 열지 않고 편집 창만 앞으로
+        if (_vm.FocusOpenEditor?.Invoke() == true) return;
         // 할 일 막대의 ☐ 부분 → 완료 전환, 그 밖 → 그날 목록
         var (item, onCheck) = Events.HitTest(e.GetPosition(Events));
         if (onCheck && item?.Item.Task is { } task)

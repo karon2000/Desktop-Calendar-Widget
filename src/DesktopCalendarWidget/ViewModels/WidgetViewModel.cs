@@ -81,6 +81,9 @@ public sealed partial class WidgetViewModel : ObservableObject
     public event Action? ImportRangeRequested;
     public event Action? SettingsRequested;
 
+    /// <summary>일정·할 일 편집 창이 열려 있으면 그 창을 앞으로 가져오고 true (App이 연결)</summary>
+    public Func<bool>? FocusOpenEditor { get; set; }
+
     public void OpenSettings() => SettingsRequested?.Invoke();
 
     /// <summary>설정 창에서 바뀐 값 반영 (주 시작 요일·음력·색 등)</summary>

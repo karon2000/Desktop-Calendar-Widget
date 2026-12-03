@@ -117,6 +117,7 @@ public partial class App : Application
         _vm.EventEditRequested += OpenEventEditor;
         _vm.TaskEditRequested += OpenTaskEditor;
         _vm.SettingsRequested += ShowSettingsWindow;
+        _vm.FocusOpenEditor = FocusExistingEditor;
 
         CreateWidget();
 
