@@ -11,7 +11,7 @@
     <AssemblyName>DesktopCalendarWidget</AssemblyName>
     <RootNamespace>DesktopCalendarWidget</RootNamespace>
     <Product>Desktop Calendar Widget</Product>
-    <Version>0.4.1</Version>
+    <Version>0.4.2</Version>
 
     <!-- Linux에서도 빌드 가능 -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

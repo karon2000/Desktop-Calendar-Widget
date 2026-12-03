@@ -412,7 +412,8 @@ public sealed class SyncEngine : ICalendarDataSource
         }
         SaveMeta();
         SaveTasks();
-        CoreLog.Info($"할 일: 목록 {lists.Count}개, {fresh.Count}건 (완료 {fresh.Count(t => t.IsCompleted)})");
+        CoreLog.Info($"할 일: 목록 {lists.Count}개, {fresh.Count}건 (미완료 {fresh.Count(t => !t.IsCompleted)}, 완료 {fresh.Count(t => t.IsCompleted)}, " +
+                     $"마감일 있는 미완료 {fresh.Count(t => !t.IsCompleted && t.Due is not null)})");
         return errors;
     }
 

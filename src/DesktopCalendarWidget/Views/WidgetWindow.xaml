@@ -102,7 +102,7 @@
             <Border x:Name="Cell" Background="{DynamicResource WeekdayBrush}"
                     BorderBrush="{DynamicResource TodayBorderBrush}" BorderThickness="0"
                     MouseLeftButtonUp="OnCellClick" ClipToBounds="True">
-                <DockPanel Margin="3,1,3,1">
+                <DockPanel Margin="3,1,3,1" LastChildFill="False">
                     <!-- 머리 줄: "25일 [N월]"  ·······  "(음)11.17" -->
                     <DockPanel DockPanel.Dock="Top" Height="{DynamicResource ItemLineHeight}">
                         <TextBlock DockPanel.Dock="Right" Text="{Binding LunarText, Mode=OneTime}" Style="{StaticResource ItemText}"
