@@ -68,6 +68,16 @@ internal sealed class DesktopPinner : IDisposable
         return true;
     }
 
+    /// <summary>고정 해제 (설정에서 "바탕화면에 고정"을 끈 경우)</summary>
+    public void Unpin()
+    {
+        Dispose();
+        SetWindowLong(_hwnd, GWLP_HWNDPARENT, IntPtr.Zero);
+        _progman = IntPtr.Zero;
+        Description = "고정 안 함";
+        AppLog.Info("바탕화면 고정 해제");
+    }
+
     /// <summary>
     /// 2초마다 호출. Explorer 재시작으로 Progman이 바뀌었거나 소유자를 잃었으면 다시 고정하고,
     /// 숨겨졌으면 다시 표시한다.

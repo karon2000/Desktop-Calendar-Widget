@@ -45,6 +45,7 @@ public partial class App : Application
     private CalendarEditor? _editor;
     private AccountWindow? _accountWindow;
     private RangeImportWindow? _importWindow;
+    private SettingsWindow? _settingsWindow;
     private bool _failureNotified;
     private bool _exiting;
     private bool _recreatePending;
@@ -112,6 +113,7 @@ public partial class App : Application
         _vm.ImportRangeRequested += ShowImportWindow;
         _vm.EventEditRequested += OpenEventEditor;
         _vm.TaskEditRequested += OpenTaskEditor;
+        _vm.SettingsRequested += ShowSettingsWindow;
 
         CreateWidget();
 
@@ -130,6 +132,9 @@ public partial class App : Application
         _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(_settings.Behavior.SyncIntervalMinutes) };
         _syncTimer.Tick += (_, _) => _ = _vm.SyncNowAsync();
         _syncTimer.Start();
+
+        // 자동 실행: 설정값에 맞춰 등록·해제 (실행 파일을 옮겼으면 경로 갱신)
+        if (_engine is not null) AutoStartService.Apply(_settings.System.AutoStart);
 
         // 처음 실행: 로그인 안내
         if (_account is { IsSignedIn: false })
@@ -307,6 +312,31 @@ public partial class App : Application
 
     private void SaveSettings() => SettingsStore.Save(_settings);
 
+    // ------------------------------------------------------------------ 설정 (3-4)
+
+    private void ShowSettingsWindow()
+    {
+        if (_settingsWindow is not null) { _settingsWindow.Activate(); return; }
+        _settingsWindow = new SettingsWindow(_settings, _engine, ApplySettings, SaveSettings);
+        _settingsWindow.Closed += (_, _) =>
+        {
+            _settingsWindow = null;
+            MemoryTrimmer.TrimSoon(TimeSpan.FromSeconds(5));
+        };
+        _settingsWindow.Show();
+        _settingsWindow.Activate();
+    }
+
+    /// <summary>설정 값을 위젯에 바로 반영 (설정 창 미리보기·취소 복원)</summary>
+    private void ApplySettings()
+    {
+        ThemeResources.Apply(Resources, _settings.Appearance);
+        _widget?.ApplySettings();
+        _vm?.ReapplySettings();
+        var interval = TimeSpan.FromMinutes(_settings.Behavior.SyncIntervalMinutes);
+        if (_syncTimer is not null && _syncTimer.Interval != interval) _syncTimer.Interval = interval;
+    }
+
     // ------------------------------------------------------------------ 위젯
 
     private void CreateWidget()
@@ -364,8 +394,7 @@ public partial class App : Application
         Add("기간 불러오기…", ShowImportWindow);
         Add("데이터·로그 폴더 열기", OpenDataFolder);
         Add(_widget?.UserHidden == true ? "위젯 보이기" : "위젯 숨기기", ToggleWidget);
-        var settings = Add("설정 (3-4 단계)", () => { });
-        settings.IsEnabled = false;
+        Add("설정…", ShowSettingsWindow);
         menu.Items.Add(new Separator());
         Add("종료", ExitApp);
         return menu;
@@ -407,6 +436,7 @@ public partial class App : Application
         NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
         _accountWindow?.Close();
         _importWindow?.Close();
+        _settingsWindow?.Close();
         _widget?.SavePlacement();
         _widget?.Close();
         _tray?.Dispose();

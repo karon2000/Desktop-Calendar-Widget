@@ -222,6 +222,17 @@ public partial class WidgetWindow : Window
         if (!interactive) Cursor = null;
     }
 
+    /// <summary>설정 창에서 바뀐 값 반영: 글자 크기·조작 키·바탕화면 고정</summary>
+    public void ApplySettings()
+    {
+        _appliedFont = 0;
+        UpdateScale();
+        if (_watcher is not null) _watcher.Combo = _settings.Behavior.Modifier;
+        if (Pinner is null) return;
+        if (_settings.Behavior.PinToDesktop && !Pinner.IsPinned) Pinner.Pin();
+        else if (!_settings.Behavior.PinToDesktop && Pinner.IsPinned) Pinner.Unpin();
+    }
+
     public void SetUserHidden(bool hidden)
     {
         UserHidden = hidden;
@@ -487,8 +498,7 @@ public partial class WidgetWindow : Window
         Add("일정 추가", () => _vm.AddEvent(_vm.DefaultNewDate));
         Add("할 일 추가", () => _vm.AddTaskOn(null));
         menu.Items.Add(new Separator());
-        var settingsItem = Add("설정 (3-4 단계)", () => { });
-        settingsItem.IsEnabled = false;
+        Add("설정…", _vm.OpenSettings);
         Add("위젯 숨기기", () => SetUserHidden(true));
         Add("종료", () => ExitRequested?.Invoke());
 

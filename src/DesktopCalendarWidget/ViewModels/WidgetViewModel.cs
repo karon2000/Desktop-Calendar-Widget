@@ -79,6 +79,16 @@ public sealed partial class WidgetViewModel : ObservableObject
     /// <summary>할 일 편집 창: (기존 할 일 또는 null, 새 할 일 마감일)</summary>
     public event Action<TaskItem?, DateOnly?>? TaskEditRequested;
     public event Action? ImportRangeRequested;
+    public event Action? SettingsRequested;
+
+    public void OpenSettings() => SettingsRequested?.Invoke();
+
+    /// <summary>설정 창에서 바뀐 값 반영 (주 시작 요일·음력·색 등)</summary>
+    public void ReapplySettings()
+    {
+        RebuildGrid();
+        ShowSnapshot();
+    }
 
     // ------------------------------------------------------------------ 명령
 

@@ -514,3 +514,10 @@ PoC 검증 항목: Win+D 2회, Win+M, 바탕화면 아이콘 클릭·드래그, 
 4. Win+D·Win+M·Explorer 재시작 후 유지
 5. 듀얼 모니터 위치 저장·복원, DPI가 다른 모니터로 이동
 6. 상태 표시 창: 현재 상태, 전략, Windows 빌드 번호, CPU·메모리 → 결과 표를 채워 보내 주시면 전략 확정
+
+> **3-4 구현 메모**
+> - 설정 창(`SettingsWindow`) 탭: 모양 / 동작 / 캘린더 / 정보. 값을 바꾸면 설정 객체에 바로 넣고 위젯에 반영, [취소]·닫기는 열 때 값으로 복원(`SettingsTools.CopyInto` — 같은 객체에 값만 되돌려 동기화 엔진이 든 참조도 유지).
+> - 표시할 캘린더·할 일 목록은 계정 창 담당. 설정 창의 [캘린더] 탭은 새로 만들 때 기본값과 위젯 전용 캘린더 색만.
+> - 자동 실행: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`의 `DesktopCalendarWidget` 값. 시작할 때마다 설정에 맞춰 등록·해제·경로 갱신. 임시 폴더(압축 안에서 바로 실행)면 등록 안 함. 작업 관리자에서 끈 경우(`StartupApproved\Run`)는 안내만. 로그에 경로를 남기지 않음.
+> - 바탕화면 고정을 끄면 `DesktopPinner.Unpin()`: 소유자 해제 + WinEvent 훅 해제.
+> - 설계의 `showWeekNumbers`·`pinStrategy`는 구현하지 않음 (주 번호 표시 없음, 고정 전략은 PoC로 B 확정).
