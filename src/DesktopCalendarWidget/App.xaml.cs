@@ -46,6 +46,9 @@ public partial class App : Application
     private AccountWindow? _accountWindow;
     private RangeImportWindow? _importWindow;
     private SettingsWindow? _settingsWindow;
+    /// <summary>열려 있는 일정·할 일 편집 창 (한 번에 하나만)</summary>
+    private Window? _editorWindow;
+    private bool _editorOpening;
     private bool _failureNotified;
     private bool _exiting;
     private bool _recreatePending;
@@ -114,6 +117,7 @@ public partial class App : Application
         _vm.EventEditRequested += OpenEventEditor;
         _vm.TaskEditRequested += OpenTaskEditor;
         _vm.SettingsRequested += ShowSettingsWindow;
+        _vm.FocusOpenEditor = FocusExistingEditor;
 
         CreateWidget();
 
@@ -212,9 +216,34 @@ public partial class App : Application
         return false;
     }
 
+    /// <summary>
+    /// 편집 창이 이미 열려 있으면(또는 여는 중이면) 새로 열지 않고 그 창을 앞으로.
+    /// 쓰던 내용이 사라지지 않게, 다른 칸을 눌러도 기존 창을 유지한다.
+    /// </summary>
+    private bool FocusExistingEditor()
+    {
+        if (_editorOpening) return true;
+        if (_editorWindow is null) return false;
+        if (_editorWindow.WindowState == WindowState.Minimized) _editorWindow.WindowState = WindowState.Normal;
+        _editorWindow.Activate();
+        return true;
+    }
+
+    private void ShowEditor(Window window)
+    {
+        _editorWindow = window;
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_editorWindow, window)) _editorWindow = null;
+            MemoryTrimmer.TrimSoon(TimeSpan.FromSeconds(5));
+        };
+        window.Show();
+        window.Activate();
+    }
+
     private async void OpenEventEditor(CalendarEvent? existing, DateOnly date)
     {
-        if (!CanEdit()) return;
+        if (FocusExistingEditor() || !CanEdit()) return;
         var editor = _editor!;
         var writable = editor.Engine.WritableCalendars;
         if (writable.Count == 0 && existing is null)
@@ -228,6 +257,7 @@ public partial class App : Application
         if (existing is not null)
         {
             System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+            _editorOpening = true;   // 불러오는 동안 또 누르면 무시
             try
             {
                 ctx = await editor.LoadEventAsync(existing);
@@ -243,6 +273,7 @@ public partial class App : Application
             finally
             {
                 System.Windows.Input.Mouse.OverrideCursor = null;
+                _editorOpening = false;
             }
         }
         else
@@ -256,15 +287,13 @@ public partial class App : Application
             draft = new EventDraft { Title = "", CalendarId = defaultCal, Start = start, End = start.AddHours(1) };
         }
 
-        var window = new EventEditorWindow(editor, ctx, draft, writable);
-        window.Closed += (_, _) => MemoryTrimmer.TrimSoon(TimeSpan.FromSeconds(5));
-        window.Show();
-        window.Activate();
+        if (_editorWindow is not null) { _editorWindow.Activate(); return; }
+        ShowEditor(new EventEditorWindow(editor, ctx, draft, writable));
     }
 
     private void OpenTaskEditor(TaskItem? task, DateOnly? due)
     {
-        if (!CanEdit()) return;
+        if (FocusExistingEditor() || !CanEdit()) return;
         var lists = _editor!.Engine.AllTaskLists;
         if (lists.Count == 0)
         {
@@ -275,10 +304,7 @@ public partial class App : Application
         string listId = lists.Any(l => l.Id == _settings.Account.DefaultTaskListId) ? _settings.Account.DefaultTaskListId
             : lists.Any(l => l.Id == _settings.TaskPanel.SelectedListId) ? _settings.TaskPanel.SelectedListId
             : lists[0].Id;
-        var window = new TaskEditorWindow(_editor, task, due, lists, listId);
-        window.Closed += (_, _) => MemoryTrimmer.TrimSoon(TimeSpan.FromSeconds(5));
-        window.Show();
-        window.Activate();
+        ShowEditor(new TaskEditorWindow(_editor, task, due, lists, listId));
     }
 
     private void ShowImportWindow()
@@ -452,6 +478,7 @@ public partial class App : Application
         _accountWindow?.Close();
         _importWindow?.Close();
         _settingsWindow?.Close();
+        _editorWindow?.Close();
         _widget?.SavePlacement();
         _widget?.Close();
         _tray?.Dispose();
