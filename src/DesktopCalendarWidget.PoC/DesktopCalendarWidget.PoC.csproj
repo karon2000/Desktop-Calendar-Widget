@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>DesktopCalendarWidget.PoC</AssemblyName>
+    <RootNamespace>DesktopCalendarWidget.PoC</RootNamespace>
+    <Product>Desktop Calendar Widget PoC</Product>
+    <Version>0.2.0</Version>
+
+    <!-- Linux에서 빌드할 수 있게 함 -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+
+    <!-- 배포: dotnet publish -c Release -r win-x64 -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- 압축하면 실행 시 모든 어셈블리를 메모리에 풀어 올림 → 끄면 파일에서 필요한 부분만 매핑 (exe는 커짐) -->
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
+    <DebugType>embedded</DebugType>
+
+    <!-- 유휴 메모리 절약: 백그라운드 GC 스레드·예약 영역 줄이기 -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+
+</Project>

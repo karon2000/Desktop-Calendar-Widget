@@ -1,0 +1,70 @@
+<Window x:Class="DesktopCalendarWidget.PoC.Views.StatusWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Desktop Calendar Widget — PoC 상태·점검표" Width="1040" Height="760"
+        WindowStartupLocation="CenterScreen" FontFamily="Malgun Gothic" FontSize="12">
+    <Grid Margin="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="380"/>
+            <ColumnDefinition Width="12"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="8"/>
+            <RowDefinition Height="200"/>
+        </Grid.RowDefinitions>
+
+        <!-- 왼쪽: 현재 상태 + 설정 -->
+        <ScrollViewer Grid.Column="0" Grid.Row="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <GroupBox Header="현재 상태" Padding="6">
+                    <TextBlock x:Name="InfoText" TextWrapping="Wrap" FontFamily="Consolas, Malgun Gothic" LineHeight="18"/>
+                </GroupBox>
+
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="DimGray"
+                           Text="이 창이 열려 있는 동안은 CPU·메모리가 올라갑니다. 유휴 측정은 이 창을 닫고 1분 뒤 작업 관리자에서 확인하세요 (닫으면 메모리에서 해제됨)."/>
+
+                <GroupBox Header="수정키 (누르는 동안 조작)" Padding="6" Margin="0,8,0,0">
+                    <StackPanel>
+                        <WrapPanel>
+                            <CheckBox x:Name="ModCtrl" Content="Ctrl" Margin="0,0,12,0"/>
+                            <CheckBox x:Name="ModAlt" Content="왼쪽 Alt" Margin="0,0,12,0"/>
+                            <CheckBox x:Name="ModShift" Content="Shift" Margin="0,0,12,0"/>
+                            <CheckBox x:Name="ModWin" Content="Win"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="ModWarning" Foreground="#C04000" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="배경 투명도" Padding="6" Margin="0,8,0,0">
+                    <DockPanel>
+                        <TextBlock x:Name="OpacityText" DockPanel.Dock="Right" Width="44" TextAlignment="Right"/>
+                        <Slider x:Name="OpacitySlider" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1"/>
+                    </DockPanel>
+                </GroupBox>
+
+                <WrapPanel Margin="0,10,0,0">
+                    <Button Content="바탕화면 창 구조 기록" Padding="8,3" Margin="0,0,6,6" Click="OnDumpTree"/>
+                    <Button Content="결과 복사 (보고용)" Padding="8,3" Margin="0,0,6,6" Click="OnCopyReport"/>
+                    <Button Content="로그 폴더 열기" Padding="8,3" Margin="0,0,6,6" Click="OnOpenLogs"/>
+                </WrapPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- 오른쪽: 점검표 -->
+        <GroupBox Grid.Column="2" Grid.Row="0" Padding="6">
+            <GroupBox.Header>
+                <TextBlock x:Name="ChecklistHeader"/>
+            </GroupBox.Header>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="ChecklistPanel"/>
+            </ScrollViewer>
+        </GroupBox>
+
+        <!-- 아래: 로그 -->
+        <GroupBox Grid.Column="0" Grid.ColumnSpan="3" Grid.Row="2" Header="로그" Padding="4">
+            <ListBox x:Name="LogList" FontFamily="Consolas, Malgun Gothic" FontSize="11"/>
+        </GroupBox>
+    </Grid>
+</Window>

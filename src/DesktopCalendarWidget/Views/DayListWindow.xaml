@@ -1,0 +1,36 @@
+<Window x:Class="DesktopCalendarWidget.Views.DayListWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="일정 목록" Width="340" SizeToContent="Height" MaxHeight="520"
+        WindowStyle="ToolWindow" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
+        FontFamily="Malgun Gothic" FontSize="13">
+    <DockPanel Margin="12">
+        <TextBlock x:Name="Header" DockPanel.Dock="Top" FontSize="15" FontWeight="Bold" Margin="0,0,0,2"/>
+        <TextBlock x:Name="SubHeader" DockPanel.Dock="Top" Foreground="Gray" Margin="0,0,0,8"/>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Content="일정 추가" Padding="10,3" Margin="0,0,6,0" Click="OnAddEvent"/>
+            <Button Content="할 일 추가" Padding="10,3" Margin="0,0,6,0" Click="OnAddTask"/>
+            <Button Content="닫기 (Esc)" Padding="10,3" IsCancel="True" Click="OnClose"/>
+        </StackPanel>
+        <TextBlock x:Name="Empty" DockPanel.Dock="Top" Text="일정이 없습니다." Foreground="Gray" Visibility="Collapsed"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ItemsControl x:Name="List">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel Margin="0,1" Background="Transparent" Cursor="Hand" MouseLeftButtonUp="OnRowClick" ToolTip="클릭하면 수정">
+                            <Border DockPanel.Dock="Left" Width="4" Margin="0,1,8,1" CornerRadius="2" Background="{Binding Bar}"/>
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding Time}" Foreground="Gray" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="T" Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsCompleted}" Value="True">
+                                <Setter TargetName="T" Property="TextDecorations" Value="Strikethrough"/>
+                                <Setter TargetName="T" Property="Foreground" Value="Gray"/>
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </DockPanel>
+</Window>
