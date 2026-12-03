@@ -19,6 +19,9 @@ public sealed class AppSettings
         Appearance.BaseFontSize = Math.Clamp(Appearance.BaseFontSize, 8, 24);
         Behavior.SyncIntervalMinutes = Math.Clamp(Behavior.SyncIntervalMinutes, 1, 60);
         TaskPanel.Width = Math.Clamp(TaskPanel.Width, TaskPanelSettings.MinWidth, 600);
+        // 3-1의 기본값(연회색)은 막대 안 흰 글자가 안 보임 → 새 기본값으로
+        if (string.Equals(Appearance.TaskBarColor, "#E0E0E0", StringComparison.OrdinalIgnoreCase))
+            Appearance.TaskBarColor = AppearanceSettings.DefaultTaskColor;
         if (Behavior.Modifier == ModifierCombo.None) Behavior.Modifier = ModifierCombo.Ctrl | ModifierCombo.Alt;
     }
 }
@@ -33,7 +36,9 @@ public sealed class AppearanceSettings
     public string HolidayTextColor { get; set; } = "#FFC24A";
     public string TodayBorderColor { get; set; } = "#FFFFC0";
     public string MonthBoundaryColor { get; set; } = "#FFFFFF";
-    public string TaskBarColor { get; set; } = "#E0E0E0";
+    /// <summary>할 일 막대 색 (구글 캘린더의 할 일 색과 비슷하게)</summary>
+    public string TaskBarColor { get; set; } = DefaultTaskColor;
+    public const string DefaultTaskColor = "#6D8FE0";
     public string FontFamily { get; set; } = "Malgun Gothic";
     public double BaseFontSize { get; set; } = 12;
 

@@ -53,6 +53,8 @@ public sealed partial class WidgetViewModel : ObservableObject
     [ObservableProperty] private IReadOnlyList<DayCellViewModel> _cells = Array.Empty<DayCellViewModel>();
     [ObservableProperty] private YearMonth _viewedMonth;
     [ObservableProperty] private MonthGrid? _grid;
+    /// <summary>막대 배치 (EventLayer가 그림)</summary>
+    [ObservableProperty] private MonthLayout _layout = MonthLayout.Empty;
     [ObservableProperty] private int _rows = 5;
     [ObservableProperty] private string _yearText = "";
     [ObservableProperty] private string _monthText = "";
@@ -249,9 +251,8 @@ public sealed partial class WidgetViewModel : ObservableObject
         foreach (var c in Grid.Cells)
         {
             string? holiday = holidaysByDate.GetValueOrDefault(c.Date);
-            // 공휴일 이름은 날짜 아래 한 줄을 차지 → 그만큼 항목 줄 수가 줄어듦
-            int lines = MaxLines - (holiday is null ? 0 : 1);
-            var items = DayItemsComposer.Compose(c.Date, eventsInRange, tasks, ColorOf, a.TaskBarColor, lines);
+            // 칸 안 막대는 MonthLayout이 배치. 여기서는 그날 전체 목록(칸 클릭 창)만
+            var items = DayItemsComposer.Compose(c.Date, eventsInRange, tasks, ColorOf, a.TaskBarColor, int.MaxValue);
             cells.Add(new DayCellViewModel
             {
                 Date = c.Date,
@@ -262,12 +263,14 @@ public sealed partial class WidgetViewModel : ObservableObject
                 IsWeekendColumn = c.Date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday,
                 LunarText = a.ShowLunar ? LunarDateService.ToLunar(c.Date)?.Format() : null,
                 HolidayText = holiday,
-                Items = items.Visible.Select(i => new DayItemViewModel(i)).ToList(),
+                Items = Array.Empty<DayItemViewModel>(),
                 AllItems = items.All,
-                OverflowCount = items.OverflowCount,
             });
         }
 
+        // 공휴일이 있는 주는 날짜 아래 한 줄을 공휴일 이름에 내줌
+        Layout = MonthLayoutBuilder.Build(Grid, eventsInRange, tasks, ColorOf, a.TaskBarColor,
+            d => holidaysByDate.ContainsKey(d), MaxLines);
         Cells = cells;
     }
 }

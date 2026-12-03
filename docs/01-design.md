@@ -400,6 +400,8 @@ PoC 검증 항목: Win+D 2회, Win+M, 바탕화면 아이콘 클릭·드래그, 
 > - 캐시: `cache\meta.dat`(캘린더·할 일 목록), `cache\tasks.dat`, `cache\events\yyyy-MM.dat`. 로그아웃·다른 계정 로그인 시 전부 삭제.
 > - 달 이동 시 최근 2분 안에 받은 달은 다시 받지 않음.
 > - 실행 인수 `--fake` = 3-1 가짜 데이터로 화면 확인.
+> - (3-2 2차) 칸 안 항목은 구글 캘린더 월 보기처럼 **색 막대 + 막대 안 글자**. 여러 날 일정은 주 단위로 이어진 막대 (`Core/Calendar/MonthLayoutBuilder` 줄 배정, `Controls/EventLayer`가 한 번에 그림). 공휴일이 있는 주는 행 전체가 한 줄을 공휴일 이름에 내줌.
+> - 할 일 조회는 ① 미완료 ② `completedMin` 이후 완료 두 번으로 나눔 (한 번에 주면 미완료가 빠짐).
 
 ### 7.1 인증
 - 스코프: `calendar.events`, `calendar.calendarlist.readonly`, `tasks`

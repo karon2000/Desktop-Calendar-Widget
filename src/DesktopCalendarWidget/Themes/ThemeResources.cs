@@ -25,7 +25,7 @@ internal static class ThemeResources
         res["HeaderBrush"] = Brush(Darken(weekday, 0.85), Math.Min(1, op + 0.1));
         res["HeaderWeekendBrush"] = Brush(Darken(weekend, 0.85), Math.Min(1, op + 0.1));
         res["PanelBrush"] = Brush(Darken(weekday, 0.7), Math.Min(1, op + 0.1));
-        res["GridLineBrush"] = Brush(text, 0.25);
+        res["GridLineBrush"] = Brush(text, 0.35);   // 칸 사이 얇은 반투명 선
         res["HoverBrush"] = Brush(text, 0.18);
         res["TabBrush"] = Brush(Darken(weekday, 0.6), 1);
 

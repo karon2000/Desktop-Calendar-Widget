@@ -68,18 +68,24 @@ public sealed class GoogleApiClient : IGoogleApi
         return result;
     }
 
+    /// <summary>
+    /// 두 번 조회해 합침: ① 미완료 전체 ② 최근 완료(completedMin 이후).
+    /// completedMin을 한 번에 같이 주면 완료일이 없는 미완료 할 일이 빠짐 (3-2 확인 7번: 월세 할 일이 안 보이던 원인).
+    /// </summary>
     public async Task<IReadOnlyList<TaskItem>> GetTasksAsync(string listId, DateTimeOffset completedMin, CancellationToken ct)
     {
-        var result = new List<TaskItem>();
-        string url = $"{TasksBase}/lists/{Uri.EscapeDataString(listId)}/tasks" +
-                     "?showCompleted=true&showHidden=true&showDeleted=false&maxResults=100" +
-                     $"&completedMin={Uri.EscapeDataString(completedMin.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"))}" +
-                     "&fields=nextPageToken,items(id,title,status,due,completed,notes,position,deleted)";
-        await foreach (var item in PagesAsync("tasks", url, ct))
-        {
-            if (GoogleMapper.ToTask(item, listId) is { } t) result.Add(t);
-        }
-        return result;
+        string baseUrl = $"{TasksBase}/lists/{Uri.EscapeDataString(listId)}/tasks?maxResults=100" +
+                         "&fields=nextPageToken,items(id,title,status,due,completed,notes,position,deleted)";
+        var byId = new Dictionary<string, TaskItem>(StringComparer.Ordinal);
+
+        await foreach (var item in PagesAsync("tasks", baseUrl + "&showCompleted=false&showDeleted=false", ct))
+            if (GoogleMapper.ToTask(item, listId) is { } t) byId[t.Id] = t;
+
+        string min = Uri.EscapeDataString(completedMin.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"));
+        await foreach (var item in PagesAsync("tasks", baseUrl + $"&showCompleted=true&showHidden=true&showDeleted=false&completedMin={min}", ct))
+            if (GoogleMapper.ToTask(item, listId) is { IsCompleted: true } t) byId[t.Id] = t;
+
+        return byId.Values.ToList();
     }
 
     public async Task<TaskItem> SetTaskCompletedAsync(TaskItem task, bool completed, CancellationToken ct)

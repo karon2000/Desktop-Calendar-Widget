@@ -202,7 +202,7 @@ public partial class WidgetWindow : Window
         if (_vm.Rows <= 0 || CellsHost.ActualHeight <= 0) return;
         double line = Resources["ItemLineHeight"] is double d ? d : 16;
         double cell = CellsHost.ActualHeight / _vm.Rows;
-        double available = cell - 2 /* 여백 */ - 1 /* 테두리 */ - line /* 날짜 줄 */;
+        double available = cell - 2 /* 여백 */ - line /* 날짜 줄 */;
         _vm.MaxLines = Math.Max(0, (int)Math.Floor(available / line));
     }
 
@@ -357,6 +357,13 @@ public partial class WidgetWindow : Window
     {
         if (_drag is not null || sender is not FrameworkElement { DataContext: DayCellViewModel cell }) return;
         e.Handled = true;
+        // 할 일 막대의 ☐ 부분 → 완료 전환, 그 밖 → 그날 목록
+        var (item, onCheck) = Events.HitTest(e.GetPosition(Events));
+        if (onCheck && item?.Item.Task is { } task)
+        {
+            _vm.ToggleTaskCommand.Execute(task);
+            return;
+        }
         var list = new DayListWindow(cell, _vm);
         list.Closed += (_, _) => MemoryTrimmer.TrimSoon(TimeSpan.FromSeconds(5));
         list.ShowNear();

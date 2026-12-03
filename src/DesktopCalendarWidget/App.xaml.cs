@@ -244,6 +244,7 @@ public partial class App : Application
         Add("지금 동기화", () => _vm?.RefreshCommand.Execute(null));
         Add("구글 계정…", ShowAccountWindow);
         Add("기간 불러오기…", ShowImportWindow);
+        Add("데이터·로그 폴더 열기", OpenDataFolder);
         Add(_widget?.UserHidden == true ? "위젯 보이기" : "위젯 숨기기", ToggleWidget);
         var settings = Add("설정 (3-4 단계)", () => { });
         settings.IsEnabled = false;
@@ -257,6 +258,20 @@ public partial class App : Application
             item.Click += (_, _) => action();
             menu.Items.Add(item);
             return item;
+        }
+    }
+
+    /// <summary>%AppData%\DesktopCalendarWidget (설정·토큰·캐시·logs)</summary>
+    private static void OpenDataFolder()
+    {
+        try
+        {
+            Directory.CreateDirectory(AppPaths.DataDirectory);
+            System.Diagnostics.Process.Start("explorer.exe", $"\"{AppPaths.DataDirectory}\"");
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("데이터 폴더 열기 실패", ex);
         }
     }
 

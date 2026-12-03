@@ -98,8 +98,9 @@
 
         <!-- 날짜 칸 -->
         <DataTemplate DataType="{x:Type vm:DayCellViewModel}">
+            <!-- 칸 사이 선·일정 막대·+N은 EventLayer가 그림. 칸은 배경·날짜·음력·공휴일만 -->
             <Border x:Name="Cell" Background="{DynamicResource WeekdayBrush}"
-                    BorderBrush="{DynamicResource GridLineBrush}" BorderThickness="0.5"
+                    BorderBrush="{DynamicResource TodayBorderBrush}" BorderThickness="0"
                     MouseLeftButtonUp="OnCellClick" ClipToBounds="True">
                 <DockPanel Margin="3,1,3,1">
                     <!-- 머리 줄: "25일 [N월]"  ·······  "(음)11.17" -->
@@ -127,14 +128,6 @@
                     <TextBlock x:Name="Holiday" DockPanel.Dock="Top" Text="{Binding HolidayText, Mode=OneTime}" Style="{StaticResource ItemText}"
                                Height="{DynamicResource ItemLineHeight}" Foreground="{DynamicResource HolidayBrush}" FontWeight="SemiBold"
                                Visibility="Collapsed"/>
-                    <!-- 넘침 "+N" -->
-                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding OverflowText, Mode=OneTime}" Style="{StaticResource ItemText}"
-                               Height="{DynamicResource ItemLineHeight}" FontWeight="SemiBold" Margin="6,0,0,0">
-                        <TextBlock.Visibility>
-                            <Binding Path="OverflowCount" Mode="OneTime" Converter="{x:Static vm:Converters.PositiveToVisible}"/>
-                        </TextBlock.Visibility>
-                    </TextBlock>
-                    <ItemsControl ItemsSource="{Binding Items, Mode=OneTime}" VerticalAlignment="Top" Focusable="False"/>
                 </DockPanel>
             </Border>
             <DataTemplate.Triggers>
@@ -146,7 +139,6 @@
                     <Setter TargetName="Holiday" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsToday, Mode=OneTime}" Value="True">
-                    <Setter TargetName="Cell" Property="BorderBrush" Value="{DynamicResource TodayBorderBrush}"/>
                     <Setter TargetName="Cell" Property="BorderThickness" Value="2"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
@@ -319,6 +311,8 @@
                             <ItemsPanelTemplate><UniformGrid Columns="7" Rows="{Binding Rows}"/></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                     </ItemsControl>
+                    <ctl:EventLayer x:Name="Events" Layout="{Binding Layout}" Rows="{Binding Rows}"
+                                    LineHeight="{DynamicResource ItemLineHeight}" GridLineBrush="{DynamicResource GridLineBrush}"/>
                     <ctl:MonthBoundaryOverlay Grid="{Binding Grid}" LineBrush="{DynamicResource BoundaryBrush}"/>
                 </Grid>
             </DockPanel>

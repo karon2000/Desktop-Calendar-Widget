@@ -559,6 +559,30 @@ public class GoogleApiClientTests
     }
 
     [Fact]
+    public async Task 할일은_미완료와_최근완료를_따로_받아_합침()
+    {
+        using var dir = new TempDir();
+        var (api, h, _) = Make(dir);
+        var queries = new List<string>();
+        h.Script.Enqueue(r =>
+        {
+            queries.Add(r.RequestUri!.Query);
+            return Json(HttpStatusCode.OK, """{"items":[{"id":"rent","title":"월세","status":"needsAction","due":"2026-12-20T00:00:00.000Z"}]}""");
+        });
+        h.Script.Enqueue(r =>
+        {
+            queries.Add(r.RequestUri!.Query);
+            return Json(HttpStatusCode.OK, """{"items":[{"id":"old","title":"월세","status":"completed","completed":"2026-11-20T01:00:00.000Z","due":"2026-11-20T00:00:00.000Z"}]}""");
+        });
+        var tasks = await api.GetTasksAsync("L", DateTimeOffset.Now.AddDays(-30), default);
+        Assert.Equal(2, tasks.Count);
+        Assert.Contains(tasks, t => t.Id == "rent" && !t.IsCompleted && t.Due == new DateOnly(2026, 12, 20));
+        Assert.Contains("showCompleted=false", queries[0]);
+        Assert.DoesNotContain("completedMin", queries[0]);
+        Assert.Contains("completedMin", queries[1]);
+    }
+
+    [Fact]
     public async Task 연결_실패는_오프라인()
     {
         using var dir = new TempDir();
