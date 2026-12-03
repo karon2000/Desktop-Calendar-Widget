@@ -1,0 +1,291 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Net.NetworkInformation;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using DesktopCalendarWidget.Core.Data;
+using DesktopCalendarWidget.Core.Diagnostics;
+using DesktopCalendarWidget.Core.Google;
+using DesktopCalendarWidget.Core.Settings;
+using DesktopCalendarWidget.Core.Storage;
+using DesktopCalendarWidget.Core.Sync;
+using DesktopCalendarWidget.Data;
+using DesktopCalendarWidget.Infrastructure;
+using DesktopCalendarWidget.Shell;
+using DesktopCalendarWidget.Themes;
+using DesktopCalendarWidget.ViewModels;
+using DesktopCalendarWidget.Views;
+using static DesktopCalendarWidget.Native.NativeMethods;
+
+namespace DesktopCalendarWidget;
+
+public partial class App : Application
+{
+    private const string MutexName = @"Local\DesktopCalendarWidget";
+    private const string ShowEventName = @"Local\DesktopCalendarWidget.Show";
+
+    private Mutex? _mutex;
+    private EventWaitHandle? _showEvent;
+    private RegisteredWaitHandle? _showWait;
+    private AppSettings _settings = new();
+    private WidgetViewModel? _vm;
+    private WidgetWindow? _widget;
+    private TrayIcon? _tray;
+    private DispatcherTimer? _healthTimer;
+    private DispatcherTimer? _syncTimer;
+    private ICalendarDataSource? _source;
+    private SyncEngine? _engine;
+    private GoogleAccount? _account;
+    private AccountWindow? _accountWindow;
+    private RangeImportWindow? _importWindow;
+    private bool _failureNotified;
+    private bool _exiting;
+    private bool _recreatePending;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        // 중복 실행 방지: 이미 실행 중이면 기존 인스턴스에 "보이기" 신호만 보내고 종료
+        _mutex = new Mutex(true, MutexName, out bool createdNew);
+        if (!createdNew)
+        {
+            if (EventWaitHandle.TryOpenExisting(ShowEventName, out var existing))
+            {
+                existing.Set();
+                existing.Dispose();
+            }
+            Shutdown();
+            return;
+        }
+        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        _showWait = ThreadPool.RegisterWaitForSingleObject(_showEvent,
+            (_, _) => Dispatcher.BeginInvoke(() => { if (_widget?.UserHidden == true) ToggleWidget(); }),
+            null, Timeout.Infinite, executeOnlyOnce: false);
+
+        AppLog.Initialize();
+        DispatcherUnhandledException += (_, args) =>
+        {
+            AppLog.Error("처리되지 않은 예외", args.Exception);
+            args.Handled = true;
+        };
+
+        _settings = SettingsStore.Load();
+        AppLog.Info($"==== 시작 v{typeof(App).Assembly.GetName().Version} ====");
+        ThemeResources.Apply(Resources, _settings.Appearance);
+
+        CoreLog.InfoSink = AppLog.Info;
+        CoreLog.WarnSink = AppLog.Warn;
+        CoreLog.ErrorSink = AppLog.Error;
+
+        // 실행 인수 --fake: 구글 없이 화면만 확인 (3-1 가짜 데이터)
+        if (e.Args.Any(a => a.Equals("--fake", StringComparison.OrdinalIgnoreCase)))
+        {
+            _source = new FakeCalendarDataSource();
+            AppLog.Info("가짜 데이터 모드");
+        }
+        else
+        {
+            var store = new ProtectedFileStore(AppPaths.DataDirectory, new DpapiProtector());
+            var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"DesktopCalendarWidget/{typeof(App).Assembly.GetName().Version}");
+            _account = new GoogleAccount(store, http);
+            _engine = new SyncEngine(new GoogleApiClient(http, _account), _account, store, _settings.Account);
+            _engine.SetNetworkAvailable(NetworkInterface.GetIsNetworkAvailable());
+            _engine.Changed += (_, _) => Dispatcher.BeginInvoke(CheckSyncFailure);
+            _account.Changed += (_, _) => Dispatcher.BeginInvoke(() => _vm?.ShowSnapshot());
+            NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
+            _source = _engine;
+            AppLog.Info($"계정: 클라이언트 {(_account.HasClient ? "있음" : "없음")}, 로그인 {(_account.IsSignedIn ? "됨" : "안 됨")}");
+        }
+        _vm = new WidgetViewModel(_source, _settings, SaveSettings);
+        _vm.AccountRequested += ShowAccountWindow;
+        _vm.ImportRangeRequested += ShowImportWindow;
+
+        CreateWidget();
+
+        _tray = new TrayIcon("Desktop Calendar Widget") { MenuFactory = BuildTrayMenu };
+        _tray.DoubleClicked += () => { if (_widget?.UserHidden == true) ToggleWidget(); };
+        _tray.TaskbarCreated += () => Dispatcher.BeginInvoke(CheckHealth, DispatcherPriority.Background);
+
+        // Explorer 재시작으로 바탕화면 창이 바뀌거나 위젯 창이 파괴된 경우를 2초마다 확인 (PoC 13번)
+        _healthTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _healthTimer.Tick += (_, _) => CheckHealth();
+        _healthTimer.Start();
+
+        // 캐시로 먼저 그리고 → 동기화. 이후 주기 동기화 (기본 5분)
+        _vm.ShowSnapshot();
+        _ = _vm.SyncNowAsync();
+        _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(_settings.Behavior.SyncIntervalMinutes) };
+        _syncTimer.Tick += (_, _) => _ = _vm.SyncNowAsync();
+        _syncTimer.Start();
+
+        // 처음 실행: 로그인 안내
+        if (_account is { IsSignedIn: false })
+            Dispatcher.BeginInvoke(ShowAccountWindow, DispatcherPriority.ApplicationIdle);
+    }
+
+    // ------------------------------------------------------------------ 구글
+
+    private void ShowAccountWindow()
+    {
+        if (_account is null || _engine is null)
+        {
+            MessageBox.Show("가짜 데이터 모드(--fake)입니다. 구글 연동은 인수 없이 실행하세요.", "Desktop Calendar Widget");
+            return;
+        }
+        if (_accountWindow is not null) { _accountWindow.Activate(); return; }
+        _accountWindow = new AccountWindow(_account, _engine, SaveSettings,
+            onSignedIn: () =>
+            {
+                _engine.ClearAll();   // 다른 계정의 캐시가 섞이지 않게
+                _failureNotified = false;
+                _ = _vm!.SyncNowAsync();
+            },
+            onSignedOut: () => { _engine.ClearAll(); _vm!.ShowSnapshot(); },
+            onVisibilityChanged: () => _ = _vm!.SyncNowAsync());
+        _accountWindow.Closed += (_, _) => _accountWindow = null;
+        _accountWindow.Show();
+        _accountWindow.Activate();
+    }
+
+    private void ShowImportWindow()
+    {
+        if (_importWindow is not null) { _importWindow.Activate(); return; }
+        _importWindow = new RangeImportWindow(_source!, _vm!.ViewedMonth);
+        _importWindow.Closed += (_, _) => _importWindow = null;
+        _importWindow.Show();
+        _importWindow.Activate();
+    }
+
+    private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
+    {
+        _engine?.SetNetworkAvailable(e.IsAvailable);
+        if (e.IsAvailable)
+            Dispatcher.BeginInvoke(() => _ = _vm?.SyncNowAsync());   // 다시 연결되면 바로 동기화
+    }
+
+    /// <summary>동기화 실패(오프라인 제외)가 시작될 때 한 번만 트레이 알림</summary>
+    private void CheckSyncFailure()
+    {
+        if (_engine is null) return;
+        var s = _engine.Status;
+        if (s.IsSyncing) return;
+        if (s.LastSyncFailed && !s.IsOffline)
+        {
+            if (_failureNotified) return;
+            _failureNotified = true;
+            _tray?.ShowBalloon("동기화 실패", s.Description, warning: true);
+        }
+        else if (!s.LastSyncFailed)
+        {
+            _failureNotified = false;
+        }
+    }
+
+    private void SaveSettings() => SettingsStore.Save(_settings);
+
+    // ------------------------------------------------------------------ 위젯
+
+    private void CreateWidget()
+    {
+        _widget = new WidgetWindow(_vm!, _settings, SaveSettings);
+        _widget.ExitRequested += ExitApp;
+        _widget.Closed += OnWidgetClosed;
+        _widget.Show();
+        MemoryTrimmer.TrimSoon(TimeSpan.FromSeconds(15));
+    }
+
+    private void OnWidgetClosed(object? sender, EventArgs e)
+    {
+        if (_exiting || !ReferenceEquals(sender, _widget)) return;
+        AppLog.Warn("위젯 창이 닫힘 (Explorer 종료로 파괴된 것으로 추정)");
+        ScheduleRecreate();
+    }
+
+    private void ScheduleRecreate()
+    {
+        if (_recreatePending || _exiting) return;
+        _recreatePending = true;
+        _widget = null;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            _recreatePending = false;
+            if (_exiting) return;
+            CreateWidget();
+            AppLog.Info("위젯 다시 생성");
+        };
+        timer.Start();
+    }
+
+    private void CheckHealth()
+    {
+        if (_exiting || _recreatePending) return;
+        if (_widget is null || _widget.Handle == IntPtr.Zero || !IsWindow(_widget.Handle))
+        {
+            AppLog.Warn("상태 점검: 위젯 창 핸들 없음");
+            ScheduleRecreate();
+            return;
+        }
+        if (_settings.Behavior.PinToDesktop) _widget.Pinner?.CheckHealth();
+    }
+
+    // ------------------------------------------------------------------ 트레이
+
+    private ContextMenu BuildTrayMenu()
+    {
+        var menu = new ContextMenu();
+        Add("지금 동기화", () => _vm?.RefreshCommand.Execute(null));
+        Add("구글 계정…", ShowAccountWindow);
+        Add("기간 불러오기…", ShowImportWindow);
+        Add(_widget?.UserHidden == true ? "위젯 보이기" : "위젯 숨기기", ToggleWidget);
+        var settings = Add("설정 (3-4 단계)", () => { });
+        settings.IsEnabled = false;
+        menu.Items.Add(new Separator());
+        Add("종료", ExitApp);
+        return menu;
+
+        MenuItem Add(string header, Action action)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+            return item;
+        }
+    }
+
+    private void ToggleWidget() => _widget?.SetUserHidden(!_widget.UserHidden);
+
+    // ------------------------------------------------------------------ 종료
+
+    private void ExitApp()
+    {
+        if (_exiting) return;
+        _exiting = true;
+        AppLog.Info("==== 종료 ====");
+        _healthTimer?.Stop();
+        _syncTimer?.Stop();
+        NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+        _accountWindow?.Close();
+        _importWindow?.Close();
+        _widget?.SavePlacement();
+        _widget?.Close();
+        _tray?.Dispose();
+        Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _showWait?.Unregister(null);
+        _showEvent?.Dispose();
+        _mutex?.Dispose();
+        AppLog.Close();
+        base.OnExit(e);
+    }
+}

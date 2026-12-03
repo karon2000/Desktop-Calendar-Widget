@@ -1,0 +1,62 @@
+<Window x:Class="DesktopCalendarWidget.PoC.Views.WidgetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Desktop Calendar Widget PoC"
+        Width="640" Height="380"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False"
+        WindowStartupLocation="Manual" Left="-32000" Top="-32000"
+        FontFamily="Malgun Gothic" FontSize="12" Foreground="White"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+
+    <Window.Resources>
+        <Style x:Key="Handle" TargetType="Rectangle">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="Height" Value="8"/>
+            <Setter Property="Fill" Value="#FFFFFFC0"/>
+            <Setter Property="Stroke" Value="#FF303030"/>
+            <Setter Property="StrokeThickness" Value="1"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="Root">
+        <Border x:Name="Frame" BorderThickness="2" BorderBrush="Transparent">
+            <DockPanel>
+                <!-- 상단 바: 조작 모드에서 드래그하면 이동 -->
+                <Border x:Name="TitleBar" DockPanel.Dock="Top" Height="30">
+                    <Grid Margin="10,0">
+                        <TextBlock x:Name="TitleText" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                   FontWeight="SemiBold"/>
+                        <TextBlock x:Name="ModeBadge" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                   FontSize="11"/>
+                    </Grid>
+                </Border>
+
+                <!-- 달력 모양 자리표시 (투명도·글자 선명도 확인용) -->
+                <Grid>
+                    <UniformGrid x:Name="Cells" Rows="5" Columns="7"/>
+                    <Border HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Background="#99000000" CornerRadius="6" Padding="14,10" IsHitTestVisible="False">
+                        <StackPanel>
+                            <TextBlock x:Name="HelpLine1" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="HelpLine2" Margin="0,6,0,0" HorizontalAlignment="Center" Opacity="0.9"
+                                       TextAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </DockPanel>
+        </Border>
+
+        <!-- 리사이즈 핸들: 조작 모드에서만 표시 (표시용. 실제 판정은 가장자리 8 DIP) -->
+        <Grid x:Name="Handles" IsHitTestVisible="False" Visibility="Collapsed">
+            <Rectangle Style="{StaticResource Handle}" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+            <Rectangle Style="{StaticResource Handle}" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+            <Rectangle Style="{StaticResource Handle}" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+            <Rectangle Style="{StaticResource Handle}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+            <Rectangle Style="{StaticResource Handle}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            <Rectangle Style="{StaticResource Handle}" HorizontalAlignment="Left" VerticalAlignment="Bottom"/>
+            <Rectangle Style="{StaticResource Handle}" HorizontalAlignment="Center" VerticalAlignment="Bottom"/>
+            <Rectangle Style="{StaticResource Handle}" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
+        </Grid>
+    </Grid>
+</Window>

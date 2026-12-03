@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- OS와 무관한 로직 (날짜 계산, 화면 배치 계산, 동기화 범위, 반복 일정). Linux에서도 테스트 가능 -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>DesktopCalendarWidget.Core</RootNamespace>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DesktopCalendarWidget.Core.Tests" />
+  </ItemGroup>
+
+</Project>
