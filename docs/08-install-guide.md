@@ -1,6 +1,6 @@
 # 설치·사용 안내 (산출물 4)
 
-Desktop Calendar Widget v0.8.0 — Windows 10/11 바탕화면 달력 위젯 (구글 캘린더·할 일 연동)
+Desktop Calendar Widget v0.8.1 — Windows 10/11 바탕화면 달력 위젯 (구글 캘린더·할 일 연동)
 
 ---
 

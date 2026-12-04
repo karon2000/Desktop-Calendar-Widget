@@ -270,7 +270,12 @@ public partial class App : Application
         }
         var writable = hub.WritableCalendars
             .Where(x => owner is null || x.Slot == owner)
-            .Select(x => x.Calendar with { Name = WithAccount(x.Calendar.Name, x.Slot) })
+            .Select(x => x.Calendar with
+            {
+                Name = WithAccount(x.Calendar.Name, x.Slot),
+                // 설정에서 바꾼 위젯 전용 색이 있으면 그 색 (위젯 막대와 같게)
+                ColorHex = _settings.Account.CalendarColors.TryGetValue(x.Calendar.Id, out var custom) ? custom : x.Calendar.ColorHex,
+            })
             .ToList();
         if (writable.Count == 0 && existing is null)
         {
