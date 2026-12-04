@@ -10,6 +10,7 @@ public sealed class AppSettings
     public TaskPanelSettings TaskPanel { get; set; } = new();
     public AccountSettings Account { get; set; } = new();
     public SystemSettings System { get; set; } = new();
+    public OnboardingSettings Onboarding { get; set; } = new();
     public PlacementSettings? Placement { get; set; }
 
     /// <summary>값 범위 보정 (손으로 고친 파일 대비)</summary>
@@ -90,6 +91,15 @@ public sealed class AccountSettings
 public sealed class SystemSettings
 {
     public bool AutoStart { get; set; } = true;
+}
+
+/// <summary>처음 쓰는 사람을 위한 안내 (설정 창의 "기본값으로"와 무관)</summary>
+public sealed class OnboardingSettings
+{
+    /// <summary>사용법 창을 한 번 자동으로 보여 줬는지</summary>
+    public bool HelpShown { get; set; }
+    /// <summary>조작 키를 한 번이라도 눌러 위젯을 조작했는지 (그 전까지 위젯 위에 키 안내 표시)</summary>
+    public bool ModifierUsed { get; set; }
 }
 
 public sealed class PlacementSettings

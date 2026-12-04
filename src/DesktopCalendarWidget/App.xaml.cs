@@ -46,6 +46,7 @@ public partial class App : Application
     private AccountWindow? _accountWindow;
     private RangeImportWindow? _importWindow;
     private SettingsWindow? _settingsWindow;
+    private HelpWindow? _helpWindow;
     /// <summary>열려 있는 일정·할 일 편집 창 (한 번에 하나만)</summary>
     private Window? _editorWindow;
     private bool _editorOpening;
@@ -117,6 +118,7 @@ public partial class App : Application
         _vm.EventEditRequested += OpenEventEditor;
         _vm.TaskEditRequested += OpenTaskEditor;
         _vm.SettingsRequested += ShowSettingsWindow;
+        _vm.HelpRequested += ShowHelpWindow;
         _vm.FocusOpenEditor = FocusExistingEditor;
 
         CreateWidget();
@@ -145,9 +147,11 @@ public partial class App : Application
         // 자동 실행: 설정값에 맞춰 등록·해제 (실행 파일을 옮겼으면 경로 갱신)
         if (_engine is not null) AutoStartService.Apply(_settings.System.AutoStart);
 
-        // 처음 실행: 로그인 안내
+        // 처음 실행: 로그인 안내 → (닫으면) 사용법. 로그인돼 있으면 사용법만 (한 번)
         if (_account is { IsSignedIn: false })
             Dispatcher.BeginInvoke(ShowAccountWindow, DispatcherPriority.ApplicationIdle);
+        else
+            Dispatcher.BeginInvoke(ShowFirstHelp, DispatcherPriority.ApplicationIdle);
     }
 
     // ------------------------------------------------------------------ 구글
@@ -169,7 +173,11 @@ public partial class App : Application
             },
             onSignedOut: () => { _engine.ClearAll(); _vm!.ShowSnapshot(); },
             onVisibilityChanged: () => _ = _vm!.SyncNowAsync());
-        _accountWindow.Closed += (_, _) => _accountWindow = null;
+        _accountWindow.Closed += (_, _) =>
+        {
+            _accountWindow = null;
+            ShowFirstHelp();
+        };
         _accountWindow.Show();
         _accountWindow.Activate();
     }
@@ -343,6 +351,30 @@ public partial class App : Application
 
     private void SaveSettings() => SettingsStore.Save(_settings);
 
+    // ------------------------------------------------------------------ 사용법
+
+    /// <summary>처음 한 번만 자동으로 사용법 창</summary>
+    private void ShowFirstHelp()
+    {
+        if (_settings.Onboarding.HelpShown || _exiting) return;
+        _settings.Onboarding.HelpShown = true;
+        SaveSettings();
+        ShowHelpWindow();
+    }
+
+    private void ShowHelpWindow()
+    {
+        if (_helpWindow is not null) { _helpWindow.Activate(); return; }
+        _helpWindow = new HelpWindow(_settings.Behavior.Modifier);
+        _helpWindow.Closed += (_, _) =>
+        {
+            _helpWindow = null;
+            MemoryTrimmer.TrimSoon(TimeSpan.FromSeconds(5));
+        };
+        _helpWindow.Show();
+        _helpWindow.Activate();
+    }
+
     // ------------------------------------------------------------------ 설정 (3-4)
 
     private void ShowSettingsWindow()
@@ -430,6 +462,8 @@ public partial class App : Application
     private ContextMenu BuildTrayMenu()
     {
         var menu = new ContextMenu();
+        Add("사용법…", ShowHelpWindow);
+        menu.Items.Add(new Separator());
         Add("지금 동기화", () => _vm?.RefreshCommand.Execute(null));
         Add("구글 계정…", ShowAccountWindow);
         Add("기간 불러오기…", ShowImportWindow);
@@ -479,6 +513,7 @@ public partial class App : Application
         _importWindow?.Close();
         _settingsWindow?.Close();
         _editorWindow?.Close();
+        _helpWindow?.Close();
         _widget?.SavePlacement();
         _widget?.Close();
         _tray?.Dispose();
