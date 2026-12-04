@@ -24,7 +24,8 @@ public partial class EventEditorWindow : Window
 {
     private static readonly CultureInfo Ko = CultureInfo.GetCultureInfo("ko-KR");
 
-    private readonly CalendarEditor _editor;
+    /// <summary>캘린더 ID → 그 캘린더의 계정 편집기</summary>
+    private readonly Func<string, CalendarEditor> _editorFor;
     private readonly EventEditContext? _ctx;
     private readonly EventDraft _original;
     private readonly ObservableCollection<ReminderRow> _reminders = new();
@@ -33,10 +34,10 @@ public partial class EventEditorWindow : Window
     private bool _loading = true;
     private bool _busy;
 
-    internal EventEditorWindow(CalendarEditor editor, EventEditContext? ctx, EventDraft initial, IReadOnlyList<CalendarInfo> writable)
+    internal EventEditorWindow(Func<string, CalendarEditor> editorFor, EventEditContext? ctx, EventDraft initial, IReadOnlyList<CalendarInfo> writable)
     {
         InitializeComponent();
-        _editor = editor;
+        _editorFor = editorFor;
         _ctx = ctx;
         _original = initial;
         Title = ctx is null ? "새 일정" : "일정 수정";
@@ -287,7 +288,7 @@ public partial class EventEditorWindow : Window
             if (ScopeDialog.Ask(this, "반복 일정 수정", allowThis: !repeatChanged) is not { } chosen) return;
             scope = chosen;
         }
-        await Run(() => _editor.SaveEventAsync(_ctx, draft, scope), "저장");
+        await Run(() => _editorFor(_ctx?.Shown.CalendarId ?? draft.CalendarId).SaveEventAsync(_ctx, draft, scope), "저장");
     }
 
     private async void OnDelete(object sender, RoutedEventArgs e)
@@ -303,7 +304,7 @@ public partial class EventEditorWindow : Window
         {
             return;
         }
-        await Run(() => _editor.DeleteEventAsync(_ctx, scope), "삭제");
+        await Run(() => _editorFor(_ctx.Shown.CalendarId).DeleteEventAsync(_ctx, scope), "삭제");
     }
 
     private async System.Threading.Tasks.Task Run(Func<System.Threading.Tasks.Task> action, string what)

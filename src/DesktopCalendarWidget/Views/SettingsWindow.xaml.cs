@@ -27,7 +27,7 @@ public partial class SettingsWindow : Window
     private readonly AppSettings _settings;
     private readonly Action _preview;
     private readonly Action _save;
-    private readonly SyncEngine? _engine;
+    private readonly AccountHub? _hub;
 
     // 열 때의 값 (취소용)
     private readonly AppearanceSettings _origAppearance;
@@ -44,10 +44,10 @@ public partial class SettingsWindow : Window
     private bool _loading;
     private bool _saved;
 
-    internal SettingsWindow(AppSettings settings, SyncEngine? engine, Action preview, Action save)
+    internal SettingsWindow(AppSettings settings, AccountHub? hub, Action preview, Action save)
     {
         _settings = settings;
-        _engine = engine;
+        _hub = hub;
         _preview = preview;
         _save = save;
         _origAppearance = SettingsTools.Clone(settings.Appearance);
@@ -147,8 +147,12 @@ public partial class SettingsWindow : Window
 
     private void LoadCalendars()
     {
-        var calendars = _engine?.AllCalendars ?? Array.Empty<GoogleCalendarEntry>();
-        var lists = _engine?.AllTaskLists ?? Array.Empty<TaskListInfo>();
+        // 계정이 둘 이상이면 이름 뒤에 계정 이메일
+        var slots = _hub?.Accounts.Where(a => a.IsSignedIn).ToList() ?? new List<AccountSlot>();
+        string Named(string name, AccountSlot slot) =>
+            slots.Count <= 1 || string.Equals(name, slot.Label, StringComparison.OrdinalIgnoreCase) ? name : $"{name} ({slot.Label})";
+        var calendars = slots.SelectMany(s => s.Engine.AllCalendars.Select(c => new GoogleCalendarEntry(c.Info with { Name = Named(c.Info.Name, s) }, c.SelectedInGoogle))).ToList();
+        var lists = slots.SelectMany(s => s.Engine.AllTaskLists.Select(l => l with { Name = Named(l.Name, s) })).ToList();
         bool empty = calendars.Count == 0 && lists.Count == 0;
         CalendarEmpty.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         CalendarSection.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;

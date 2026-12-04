@@ -19,18 +19,23 @@ public sealed class GoogleAccount
     internal const string TokenEndpoint = "https://oauth2.googleapis.com/token";
     internal const string RevokeEndpoint = "https://oauth2.googleapis.com/revoke";
 
+    private readonly ProtectedFileStore _clientStore;
     private readonly ProtectedFileStore _store;
     private readonly HttpClient _http;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private OAuthClient? _client;
     private OAuthToken? _token;
 
-    public GoogleAccount(ProtectedFileStore store, HttpClient http)
+    public GoogleAccount(ProtectedFileStore store, HttpClient http) : this(store, store, http) { }
+
+    /// <summary>여러 계정: OAuth 클라이언트는 공용 폴더(clientStore), 토큰은 계정별 폴더(tokenStore)</summary>
+    public GoogleAccount(ProtectedFileStore clientStore, ProtectedFileStore tokenStore, HttpClient http)
     {
-        _store = store;
+        _clientStore = clientStore;
+        _store = tokenStore;
         _http = http;
-        _client = store.Read<OAuthClient>(ClientFile);
-        _token = store.Read<OAuthToken>(TokenFile);
+        _client = clientStore.Read<OAuthClient>(ClientFile);
+        _token = tokenStore.Read<OAuthToken>(TokenFile);
     }
 
     public OAuthClient? Client => _client;
@@ -48,7 +53,7 @@ public sealed class GoogleAccount
     public void SetClient(OAuthClient client)
     {
         bool different = _client is not null && _client.ClientId != client.ClientId;
-        _store.Write(ClientFile, client);
+        _clientStore.Write(ClientFile, client);
         _client = client;
         if (different) DropToken("OAuth 클라이언트 변경");
         CoreLog.Info("OAuth 클라이언트 저장");
@@ -78,7 +83,9 @@ public sealed class GoogleAccount
             "&code_challenge_method=S256" +
             "&state=" + state +
             "&access_type=offline" +
-            "&prompt=consent";   // 다시 로그인할 때도 refresh_token을 확실히 받기 위해
+            // consent: 다시 로그인할 때도 refresh_token을 확실히 받기 위해
+            // select_account: 브라우저에 이미 로그인된 계정이 있어도 계정 선택 화면을 띄움 (계정 추가용)
+            "&prompt=" + Uri.EscapeDataString("select_account consent");
 
         CoreLog.Info($"로그인 시작 (루프백 포트 {receiver.Port})");
         openBrowser(url);
@@ -208,6 +215,13 @@ public sealed class GoogleAccount
         {
             _refreshLock.Release();
         }
+    }
+
+    /// <summary>구글에 취소 요청 없이 이 PC의 토큰만 지움 (같은 계정을 두 번 추가한 경우 — 취소하면 기존 로그인까지 끊김)</summary>
+    public void ForgetLocally()
+    {
+        DropToken("중복 계정");
+        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     private void DropToken(string why)

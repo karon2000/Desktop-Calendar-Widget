@@ -78,14 +78,40 @@ public sealed class TaskPanelSettings
     public List<string> CollapsedGroups { get; set; } = new() { "Completed" };
 }
 
-public sealed class AccountSettings
+/// <summary>동기화 엔진이 쓰는 표시 설정 (계정 하나 분)</summary>
+public interface IVisibilitySettings
 {
+    List<string> VisibleCalendarIds { get; set; }
+    List<string> VisibleTaskListIds { get; set; }
+    string HolidayCalendarId { get; }
+}
+
+public sealed class AccountSettings : IVisibilitySettings
+{
+    /// <summary>로그인한 구글 계정들 (v0.8부터 여러 개). 순서 = 계정 창 순서</summary>
+    public List<LinkedAccountSettings> Linked { get; set; } = new();
+
     public List<string> VisibleCalendarIds { get; set; } = new();
     public Dictionary<string, string> CalendarColors { get; set; } = new();
     public string DefaultCalendarId { get; set; } = "primary";
     public List<string> VisibleTaskListIds { get; set; } = new();
     public string DefaultTaskListId { get; set; } = "@default";
     public string HolidayCalendarId { get; set; } = "ko.south_korea#holiday@group.v.calendar.google.com";
+}
+
+/// <summary>구글 계정 하나. 토큰·캐시는 %AppData%\DesktopCalendarWidget\accounts\{Key}\</summary>
+public sealed class LinkedAccountSettings : IVisibilitySettings
+{
+    public const string DefaultHolidayCalendarId = "ko.south_korea#holiday@group.v.calendar.google.com";
+
+    public string Key { get; set; } = "";
+    /// <summary>표시용 (기본 캘린더 ID = 이메일). 로그에는 남기지 않음</summary>
+    public string? Email { get; set; }
+    public List<string> VisibleCalendarIds { get; set; } = new();
+    public List<string> VisibleTaskListIds { get; set; } = new();
+
+    [JsonIgnore]
+    public string HolidayCalendarId { get; set; } = DefaultHolidayCalendarId;
 }
 
 public sealed class SystemSettings
