@@ -95,6 +95,7 @@ public partial class WidgetWindow : Window
         {
             bool active = _watcher.ModifierDown && _watcher.CursorOver;
             _clickThrough.SetModifierActive(active);
+            UpdateKeyHint(active);
             // 바탕화면 고정을 끈 경우: 조작 키를 누르면 다른 창 위로 올라옴 (포커스는 가져오지 않음)
             if (active && !_settings.Behavior.PinToDesktop)
                 SetWindowPos(_hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -230,6 +231,22 @@ public partial class WidgetWindow : Window
         CalendarFrame.BorderBrush = interactive ? (System.Windows.Media.Brush)FindResource("TodayBorderBrush") : System.Windows.Media.Brushes.Transparent;
         Handles.Visibility = interactive ? Visibility.Visible : Visibility.Collapsed;
         if (!interactive) Cursor = null;
+    }
+
+    /// <summary>조작 키를 한 번도 안 써 본 사람에게: 위젯 위에 마우스를 올리면 키 안내. 한 번 쓰면 다시 안 나옴</summary>
+    private void UpdateKeyHint(bool active)
+    {
+        if (_settings.Onboarding.ModifierUsed || _watcher is null) return;
+        if (active)
+        {
+            _settings.Onboarding.ModifierUsed = true;
+            _save();
+            KeyHint.Visibility = Visibility.Collapsed;
+            AppLog.Info("조작 키 처음 사용 → 키 안내 끔");
+            return;
+        }
+        KeyHintText.Text = $"위젯을 누르려면 {ModifierKeyWatcher.Describe(_settings.Behavior.Modifier)} 키를 누른 채로 클릭하세요";
+        KeyHint.Visibility = _watcher.CursorOver ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>설정 창에서 바뀐 값 반영: 글자 크기·조작 키·바탕화면 고정</summary>
@@ -511,6 +528,7 @@ public partial class WidgetWindow : Window
         Add("할 일 추가", () => _vm.AddTaskOn(null));
         menu.Items.Add(new Separator());
         Add("설정…", _vm.OpenSettings);
+        Add("사용법…", _vm.OpenHelp);
         Add("위젯 숨기기", () => SetUserHidden(true));
         Add("종료", () => ExitRequested?.Invoke());
 

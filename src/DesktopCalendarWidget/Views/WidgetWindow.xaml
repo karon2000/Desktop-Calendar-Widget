@@ -338,6 +338,13 @@
             </DockPanel>
         </Border>
 
+        <!-- 처음 쓰는 사람용: 조작 키를 한 번 쓰기 전까지, 마우스를 올리면 키 안내 -->
+        <Border x:Name="KeyHint" Grid.ColumnSpan="2" IsHitTestVisible="False" Visibility="Collapsed"
+                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14"
+                Background="#E6202020" BorderBrush="#FFE6C35C" BorderThickness="1" CornerRadius="6" Padding="14,7">
+            <TextBlock x:Name="KeyHintText" Foreground="White" FontSize="14" FontFamily="Malgun Gothic"/>
+        </Border>
+
         <!-- 조작 모드 리사이즈 핸들 (표시용) -->
         <Grid x:Name="Handles" Grid.ColumnSpan="2" IsHitTestVisible="False" Visibility="Collapsed">
             <Grid.Resources>

@@ -86,6 +86,9 @@ public sealed partial class WidgetViewModel : ObservableObject
 
     public void OpenSettings() => SettingsRequested?.Invoke();
 
+    public event Action? HelpRequested;
+    public void OpenHelp() => HelpRequested?.Invoke();
+
     /// <summary>설정 창에서 바뀐 값 반영 (주 시작 요일·음력·색 등)</summary>
     public void ReapplySettings()
     {

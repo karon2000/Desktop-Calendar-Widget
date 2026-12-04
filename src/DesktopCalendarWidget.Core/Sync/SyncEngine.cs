@@ -26,7 +26,8 @@ public sealed class SyncEngine : ICalendarDataSource
     private readonly IGoogleApi _api;
     private readonly GoogleAccount? _account;
     private readonly ProtectedFileStore _store;
-    private readonly AccountSettings _settings;
+    private readonly IVisibilitySettings _settings;
+    private HashSet<string> _excluded = new();
     private readonly Func<DateTime> _now;
     private readonly SemaphoreSlim _syncLock = new(1, 1);
     private readonly object _gate = new();
@@ -44,7 +45,7 @@ public sealed class SyncEngine : ICalendarDataSource
     private string _lastError = "";
     private DateTime? _lastSuccess;
 
-    public SyncEngine(IGoogleApi api, GoogleAccount? account, ProtectedFileStore store, AccountSettings settings, Func<DateTime>? now = null)
+    public SyncEngine(IGoogleApi api, GoogleAccount? account, ProtectedFileStore store, IVisibilitySettings settings, Func<DateTime>? now = null)
     {
         _api = api;
         _account = account;
@@ -55,6 +56,26 @@ public sealed class SyncEngine : ICalendarDataSource
     }
 
     public event EventHandler? Changed;
+
+    public GoogleAccount? Account => _account;
+
+    /// <summary>공휴일 캘린더를 받을지 (여러 계정이면 한 계정만)</summary>
+    public bool FetchHolidays { get; set; } = true;
+
+    /// <summary>
+    /// 다른 계정에서 이미 보여 주는 캘린더 (같은 캘린더가 두 계정에 공유된 경우 한 번만 표시).
+    /// 이 계정에서는 목록·표시·받기에서 모두 뺀다. Changed를 일으키지 않음.
+    /// </summary>
+    public void SetExcludedCalendars(IEnumerable<string> ids)
+    {
+        lock (_gate) _excluded = ids.ToHashSet();
+    }
+
+    /// <summary>제외 처리 전의 캘린더 목록 (계정 간 중복 판단용)</summary>
+    public IReadOnlyList<GoogleCalendarEntry> RawCalendars
+    {
+        get { lock (_gate) return _calendars.Where(c => c.Info.Id != _settings.HolidayCalendarId).ToList(); }
+    }
 
     /// <summary>ImportRange 등에서 쓰는 화면 동작이 아니라 계정 존재 여부만 (테스트에서는 계정 없이 항상 로그인 상태)</summary>
     private bool IsSignedIn => _account?.IsSignedIn ?? true;
@@ -97,7 +118,7 @@ public sealed class SyncEngine : ICalendarDataSource
 
     public IReadOnlyList<GoogleCalendarEntry> AllCalendars
     {
-        get { lock (_gate) return _calendars.Where(c => c.Info.Id != _settings.HolidayCalendarId).ToList(); }
+        get { lock (_gate) return _calendars.Where(c => c.Info.Id != _settings.HolidayCalendarId && !_excluded.Contains(c.Info.Id)).ToList(); }
     }
 
     public IReadOnlyList<TaskListInfo> AllTaskLists { get { lock (_gate) return _taskLists.ToList(); } }
@@ -147,6 +168,7 @@ public sealed class SyncEngine : ICalendarDataSource
             ? chosen
             : _calendars.Where(c => c.SelectedInGoogle || c.Info.IsPrimary).Select(c => c.Info.Id).ToHashSet();
         ids.Remove(_settings.HolidayCalendarId);
+        ids.ExceptWith(_excluded);
         return ids;
     }
 
@@ -299,7 +321,7 @@ public sealed class SyncEngine : ICalendarDataSource
         List<string> calendarIds;
         lock (_gate) calendarIds = VisibleCalendarIds().OrderBy(id => id, StringComparer.Ordinal).ToList();
         string holidayId = _settings.HolidayCalendarId;
-        bool withHolidays = !string.IsNullOrWhiteSpace(holidayId);
+        bool withHolidays = FetchHolidays && !string.IsNullOrWhiteSpace(holidayId);
 
         var ranges = SyncWindowPlanner.Ranges(months);
         int total = ranges.Count * (calendarIds.Count + (withHolidays ? 1 : 0));
@@ -497,7 +519,7 @@ public sealed class SyncEngine : ICalendarDataSource
             {
                 var visible = VisibleCalendarIds();
                 return _calendars.Select(c => c.Info)
-                    .Where(c => c.CanWrite && c.Id != _settings.HolidayCalendarId)
+                    .Where(c => c.CanWrite && c.Id != _settings.HolidayCalendarId && !_excluded.Contains(c.Id))
                     .OrderByDescending(c => c.IsPrimary).ThenByDescending(c => visible.Contains(c.Id))
                     .ToList();
             }

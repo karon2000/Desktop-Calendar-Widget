@@ -10,6 +10,7 @@ public sealed class AppSettings
     public TaskPanelSettings TaskPanel { get; set; } = new();
     public AccountSettings Account { get; set; } = new();
     public SystemSettings System { get; set; } = new();
+    public OnboardingSettings Onboarding { get; set; } = new();
     public PlacementSettings? Placement { get; set; }
 
     /// <summary>값 범위 보정 (손으로 고친 파일 대비)</summary>
@@ -77,8 +78,19 @@ public sealed class TaskPanelSettings
     public List<string> CollapsedGroups { get; set; } = new() { "Completed" };
 }
 
-public sealed class AccountSettings
+/// <summary>동기화 엔진이 쓰는 표시 설정 (계정 하나 분)</summary>
+public interface IVisibilitySettings
 {
+    List<string> VisibleCalendarIds { get; set; }
+    List<string> VisibleTaskListIds { get; set; }
+    string HolidayCalendarId { get; }
+}
+
+public sealed class AccountSettings : IVisibilitySettings
+{
+    /// <summary>로그인한 구글 계정들 (v0.8부터 여러 개). 순서 = 계정 창 순서</summary>
+    public List<LinkedAccountSettings> Linked { get; set; } = new();
+
     public List<string> VisibleCalendarIds { get; set; } = new();
     public Dictionary<string, string> CalendarColors { get; set; } = new();
     public string DefaultCalendarId { get; set; } = "primary";
@@ -87,9 +99,33 @@ public sealed class AccountSettings
     public string HolidayCalendarId { get; set; } = "ko.south_korea#holiday@group.v.calendar.google.com";
 }
 
+/// <summary>구글 계정 하나. 토큰·캐시는 %AppData%\DesktopCalendarWidget\accounts\{Key}\</summary>
+public sealed class LinkedAccountSettings : IVisibilitySettings
+{
+    public const string DefaultHolidayCalendarId = "ko.south_korea#holiday@group.v.calendar.google.com";
+
+    public string Key { get; set; } = "";
+    /// <summary>표시용 (기본 캘린더 ID = 이메일). 로그에는 남기지 않음</summary>
+    public string? Email { get; set; }
+    public List<string> VisibleCalendarIds { get; set; } = new();
+    public List<string> VisibleTaskListIds { get; set; } = new();
+
+    [JsonIgnore]
+    public string HolidayCalendarId { get; set; } = DefaultHolidayCalendarId;
+}
+
 public sealed class SystemSettings
 {
     public bool AutoStart { get; set; } = true;
+}
+
+/// <summary>처음 쓰는 사람을 위한 안내 (설정 창의 "기본값으로"와 무관)</summary>
+public sealed class OnboardingSettings
+{
+    /// <summary>사용법 창을 한 번 자동으로 보여 줬는지</summary>
+    public bool HelpShown { get; set; }
+    /// <summary>조작 키를 한 번이라도 눌러 위젯을 조작했는지 (그 전까지 위젯 위에 키 안내 표시)</summary>
+    public bool ModifierUsed { get; set; }
 }
 
 public sealed class PlacementSettings

@@ -40,12 +40,11 @@ public partial class App : Application
     private DispatcherTimer? _healthTimer;
     private DispatcherTimer? _syncTimer;
     private ICalendarDataSource? _source;
-    private SyncEngine? _engine;
-    private GoogleAccount? _account;
-    private CalendarEditor? _editor;
+    private AccountHub? _hub;
     private AccountWindow? _accountWindow;
     private RangeImportWindow? _importWindow;
     private SettingsWindow? _settingsWindow;
+    private HelpWindow? _helpWindow;
     /// <summary>열려 있는 일정·할 일 편집 창 (한 번에 하나만)</summary>
     private Window? _editorWindow;
     private bool _editorOpening;
@@ -97,19 +96,26 @@ public partial class App : Application
         }
         else
         {
-            var store = new ProtectedFileStore(AppPaths.DataDirectory, new DpapiProtector());
+            var protector = new DpapiProtector();
+            var root = new ProtectedFileStore(AppPaths.DataDirectory, protector);
             var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             http.DefaultRequestHeaders.UserAgent.ParseAdd($"DesktopCalendarWidget/{typeof(App).Assembly.GetName().Version}");
-            _account = new GoogleAccount(store, http);
-            var api = new GoogleApiClient(http, _account);
-            _engine = new SyncEngine(api, _account, store, _settings.Account);
-            _editor = new CalendarEditor(api, _engine, LocalIanaTimeZone());
-            _engine.SetNetworkAvailable(NetworkInterface.GetIsNetworkAvailable());
-            _engine.Changed += (_, _) => Dispatcher.BeginInvoke(CheckSyncFailure);
-            _account.Changed += (_, _) => Dispatcher.BeginInvoke(() => _vm?.ShowSnapshot());
+            string? tz = LocalIanaTimeZone();
+            // 계정마다 토큰·캐시 폴더(accounts\{Key}\), OAuth 클라이언트는 공용
+            _hub = new AccountHub(_settings.Account, root, linked =>
+            {
+                var store = new ProtectedFileStore(root.PathOf(AccountHub.DirectoryOf(linked.Key)), protector);
+                var account = new GoogleAccount(root, store, http);
+                var api = new GoogleApiClient(http, account);
+                var engine = new SyncEngine(api, account, store, linked);
+                account.Changed += (_, _) => Dispatcher.BeginInvoke(() => _vm?.ShowSnapshot());
+                return new AccountSlot(linked, account, api, engine, new CalendarEditor(api, engine, tz));
+            }, SaveSettings);
+            _hub.SetNetworkAvailable(NetworkInterface.GetIsNetworkAvailable());
+            _hub.Changed += (_, _) => Dispatcher.BeginInvoke(CheckSyncFailure);
             NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
-            _source = _engine;
-            AppLog.Info($"계정: 클라이언트 {(_account.HasClient ? "있음" : "없음")}, 로그인 {(_account.IsSignedIn ? "됨" : "안 됨")}");
+            _source = _hub;
+            AppLog.Info($"계정: 클라이언트 {(_hub.HasClient ? "있음" : "없음")}, 계정 {_hub.Accounts.Count}개 (로그인 {_hub.Accounts.Count(a => a.IsSignedIn)}개)");
         }
         _vm = new WidgetViewModel(_source, _settings, SaveSettings);
         _vm.AccountRequested += ShowAccountWindow;
@@ -117,6 +123,7 @@ public partial class App : Application
         _vm.EventEditRequested += OpenEventEditor;
         _vm.TaskEditRequested += OpenTaskEditor;
         _vm.SettingsRequested += ShowSettingsWindow;
+        _vm.HelpRequested += ShowHelpWindow;
         _vm.FocusOpenEditor = FocusExistingEditor;
 
         CreateWidget();
@@ -143,33 +150,38 @@ public partial class App : Application
         _syncTimer.Start();
 
         // 자동 실행: 설정값에 맞춰 등록·해제 (실행 파일을 옮겼으면 경로 갱신)
-        if (_engine is not null) AutoStartService.Apply(_settings.System.AutoStart);
+        if (_hub is not null) AutoStartService.Apply(_settings.System.AutoStart);
 
-        // 처음 실행: 로그인 안내
-        if (_account is { IsSignedIn: false })
+        // 처음 실행: 로그인 안내 → (닫으면) 사용법. 로그인돼 있으면 사용법만 (한 번)
+        if (_hub is not null && (_hub.Accounts.Count == 0 || _hub.Accounts.Any(a => !a.IsSignedIn)))
             Dispatcher.BeginInvoke(ShowAccountWindow, DispatcherPriority.ApplicationIdle);
+        else
+            Dispatcher.BeginInvoke(ShowFirstHelp, DispatcherPriority.ApplicationIdle);
     }
 
     // ------------------------------------------------------------------ 구글
 
     private void ShowAccountWindow()
     {
-        if (_account is null || _engine is null)
+        if (_hub is null)
         {
             MessageBox.Show("가짜 데이터 모드(--fake)입니다. 구글 연동은 인수 없이 실행하세요.", "Desktop Calendar Widget");
             return;
         }
         if (_accountWindow is not null) { _accountWindow.Activate(); return; }
-        _accountWindow = new AccountWindow(_account, _engine, SaveSettings,
+        _accountWindow = new AccountWindow(_hub, SaveSettings,
             onSignedIn: () =>
             {
-                _engine.ClearAll();   // 다른 계정의 캐시가 섞이지 않게
                 _failureNotified = false;
                 _ = _vm!.SyncNowAsync();
             },
-            onSignedOut: () => { _engine.ClearAll(); _vm!.ShowSnapshot(); },
+            onSignedOut: () => _vm!.ShowSnapshot(),
             onVisibilityChanged: () => _ = _vm!.SyncNowAsync());
-        _accountWindow.Closed += (_, _) => _accountWindow = null;
+        _accountWindow.Closed += (_, _) =>
+        {
+            _accountWindow = null;
+            ShowFirstHelp();
+        };
         _accountWindow.Show();
         _accountWindow.Activate();
     }
@@ -194,14 +206,14 @@ public partial class App : Application
     /// <summary>편집할 수 있는 상태인지 (가짜 데이터·로그인 안 됨·오프라인이면 안내)</summary>
     private bool CanEdit()
     {
-        if (_editor is null)
+        if (_hub is null)
         {
             MessageBox.Show("가짜 데이터 모드(--fake)에서는 등록·수정할 수 없습니다.", "Desktop Calendar Widget");
             return false;
         }
         try
         {
-            _editor.Engine.EnsureCanEdit();
+            _hub.EnsureCanEdit();
             return true;
         }
         catch (AuthRequiredException)
@@ -241,11 +253,30 @@ public partial class App : Application
         window.Activate();
     }
 
+    /// <summary>계정이 둘 이상이면 이름 뒤에 계정 이메일</summary>
+    private string WithAccount(string name, AccountSlot slot) =>
+        _hub!.Accounts.Count <= 1 || string.Equals(name, slot.Label, StringComparison.OrdinalIgnoreCase) ? name : $"{name} ({slot.Label})";
+
     private async void OpenEventEditor(CalendarEvent? existing, DateOnly date)
     {
         if (FocusExistingEditor() || !CanEdit()) return;
-        var editor = _editor!;
-        var writable = editor.Engine.WritableCalendars;
+        var hub = _hub!;
+        // 이미 있는 일정은 그 계정의 캘린더 안에서만 옮길 수 있음 (계정 간 이동은 API가 지원하지 않음)
+        var owner = existing is null ? null : hub.SlotForCalendar(existing.CalendarId);
+        if (existing is not null && owner is null)
+        {
+            MessageBox.Show("이 일정의 계정을 찾을 수 없습니다. 동기화 후 다시 시도하세요.", "Desktop Calendar Widget");
+            return;
+        }
+        var writable = hub.WritableCalendars
+            .Where(x => owner is null || x.Slot == owner)
+            .Select(x => x.Calendar with
+            {
+                Name = WithAccount(x.Calendar.Name, x.Slot),
+                // 설정에서 바꾼 위젯 전용 색이 있으면 그 색 (위젯 막대와 같게)
+                ColorHex = _settings.Account.CalendarColors.TryGetValue(x.Calendar.Id, out var custom) ? custom : x.Calendar.ColorHex,
+            })
+            .ToList();
         if (writable.Count == 0 && existing is null)
         {
             MessageBox.Show("쓸 수 있는 캘린더가 없습니다. 동기화 후 다시 시도하세요.", "Desktop Calendar Widget");
@@ -260,7 +291,7 @@ public partial class App : Application
             _editorOpening = true;   // 불러오는 동안 또 누르면 무시
             try
             {
-                ctx = await editor.LoadEventAsync(existing);
+                ctx = await owner!.Editor.LoadEventAsync(existing);
                 draft = ctx.Draft;
             }
             catch (Exception ex)
@@ -288,23 +319,32 @@ public partial class App : Application
         }
 
         if (_editorWindow is not null) { _editorWindow.Activate(); return; }
-        ShowEditor(new EventEditorWindow(editor, ctx, draft, writable));
+        // 저장할 때 고른 캘린더의 계정으로 (기존 일정은 원래 계정)
+        CalendarEditor EditorFor(string calendarId) =>
+            (owner ?? hub.SlotForCalendar(calendarId) ?? hub.Accounts.First(a => a.IsSignedIn)).Editor;
+        ShowEditor(new EventEditorWindow(EditorFor, ctx, draft, writable));
     }
 
     private void OpenTaskEditor(TaskItem? task, DateOnly? due)
     {
         if (FocusExistingEditor() || !CanEdit()) return;
-        var lists = _editor!.Engine.AllTaskLists;
+        var hub = _hub!;
+        var owner = task is null ? null : hub.SlotForTaskList(task.ListId);
+        var lists = hub.AllTaskLists
+            .Where(x => owner is null || x.Slot == owner)
+            .Select(x => x.List with { Name = WithAccount(x.List.Name, x.Slot) })
+            .ToList();
         if (lists.Count == 0)
         {
             MessageBox.Show("할 일 목록이 없습니다. 동기화 후 다시 시도하세요.", "Desktop Calendar Widget");
             return;
         }
-        // 기본 목록: 설정값 → 패널에서 고른 목록 → 첫 목록 (구글 기본 목록)
+        // 기본 목록: 설정값 → 패널에서 고른 목록 → 첫 목록 (첫 계정의 구글 기본 목록)
         string listId = lists.Any(l => l.Id == _settings.Account.DefaultTaskListId) ? _settings.Account.DefaultTaskListId
             : lists.Any(l => l.Id == _settings.TaskPanel.SelectedListId) ? _settings.TaskPanel.SelectedListId
             : lists[0].Id;
-        ShowEditor(new TaskEditorWindow(_editor, task, due, lists, listId));
+        CalendarEditor EditorFor(string id) => (owner ?? hub.SlotForTaskList(id) ?? hub.Accounts.First(a => a.IsSignedIn)).Editor;
+        ShowEditor(new TaskEditorWindow(EditorFor, task, due, lists, listId));
     }
 
     private void ShowImportWindow()
@@ -318,7 +358,7 @@ public partial class App : Application
 
     private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
     {
-        _engine?.SetNetworkAvailable(e.IsAvailable);
+        _hub?.SetNetworkAvailable(e.IsAvailable);
         if (e.IsAvailable)
             Dispatcher.BeginInvoke(() => _ = _vm?.SyncNowAsync());   // 다시 연결되면 바로 동기화
     }
@@ -326,8 +366,8 @@ public partial class App : Application
     /// <summary>동기화 실패(오프라인 제외)가 시작될 때 한 번만 트레이 알림</summary>
     private void CheckSyncFailure()
     {
-        if (_engine is null) return;
-        var s = _engine.Status;
+        if (_hub is null) return;
+        var s = _hub.Status;
         if (s.IsSyncing) return;
         if (s.LastSyncFailed && !s.IsOffline)
         {
@@ -343,12 +383,36 @@ public partial class App : Application
 
     private void SaveSettings() => SettingsStore.Save(_settings);
 
+    // ------------------------------------------------------------------ 사용법
+
+    /// <summary>처음 한 번만 자동으로 사용법 창</summary>
+    private void ShowFirstHelp()
+    {
+        if (_settings.Onboarding.HelpShown || _exiting) return;
+        _settings.Onboarding.HelpShown = true;
+        SaveSettings();
+        ShowHelpWindow();
+    }
+
+    private void ShowHelpWindow()
+    {
+        if (_helpWindow is not null) { _helpWindow.Activate(); return; }
+        _helpWindow = new HelpWindow(_settings.Behavior.Modifier);
+        _helpWindow.Closed += (_, _) =>
+        {
+            _helpWindow = null;
+            MemoryTrimmer.TrimSoon(TimeSpan.FromSeconds(5));
+        };
+        _helpWindow.Show();
+        _helpWindow.Activate();
+    }
+
     // ------------------------------------------------------------------ 설정 (3-4)
 
     private void ShowSettingsWindow()
     {
         if (_settingsWindow is not null) { _settingsWindow.Activate(); return; }
-        _settingsWindow = new SettingsWindow(_settings, _engine, ApplySettings, SaveSettings);
+        _settingsWindow = new SettingsWindow(_settings, _hub, ApplySettings, SaveSettings);
         _settingsWindow.Closed += (_, _) =>
         {
             _settingsWindow = null;
@@ -430,6 +494,8 @@ public partial class App : Application
     private ContextMenu BuildTrayMenu()
     {
         var menu = new ContextMenu();
+        Add("사용법…", ShowHelpWindow);
+        menu.Items.Add(new Separator());
         Add("지금 동기화", () => _vm?.RefreshCommand.Execute(null));
         Add("구글 계정…", ShowAccountWindow);
         Add("기간 불러오기…", ShowImportWindow);
@@ -479,6 +545,7 @@ public partial class App : Application
         _importWindow?.Close();
         _settingsWindow?.Close();
         _editorWindow?.Close();
+        _helpWindow?.Close();
         _widget?.SavePlacement();
         _widget?.Close();
         _tray?.Dispose();

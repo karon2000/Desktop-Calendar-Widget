@@ -13,14 +13,15 @@ namespace DesktopCalendarWidget.Views;
 /// <summary>할 일 등록·수정·삭제: 제목, 목록, 마감일(날짜만 — API 제약), 메모. 완료 전환은 칸·패널의 ☐에서 바로.</summary>
 public partial class TaskEditorWindow : Window
 {
-    private readonly CalendarEditor _editor;
+    /// <summary>목록 ID → 그 목록의 계정 편집기</summary>
+    private readonly Func<string, CalendarEditor> _editorFor;
     private readonly TaskItem? _task;
     private bool _busy;
 
-    internal TaskEditorWindow(CalendarEditor editor, TaskItem? task, DateOnly? due, IReadOnlyList<TaskListInfo> lists, string defaultListId)
+    internal TaskEditorWindow(Func<string, CalendarEditor> editorFor, TaskItem? task, DateOnly? due, IReadOnlyList<TaskListInfo> lists, string defaultListId)
     {
         InitializeComponent();
-        _editor = editor;
+        _editorFor = editorFor;
         _task = task;
         Title = task is null ? "새 할 일" : "할 일 수정";
         DeleteButton.Visibility = task is null ? Visibility.Collapsed : Visibility.Visible;
@@ -60,14 +61,14 @@ public partial class TaskEditorWindow : Window
             MessageBox.Show(this, error, "할 일", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        await Run(() => _editor.SaveTaskAsync(_task, draft), "저장");
+        await Run(() => _editorFor(_task?.ListId ?? draft.ListId).SaveTaskAsync(_task, draft), "저장");
     }
 
     private async void OnDelete(object sender, RoutedEventArgs e)
     {
         if (_busy || _task is null) return;
         if (MessageBox.Show(this, "이 할 일을 삭제할까요?", "할 일 삭제", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-        await Run(() => _editor.DeleteTaskAsync(_task), "삭제");
+        await Run(() => _editorFor(_task!.ListId).DeleteTaskAsync(_task), "삭제");
     }
 
     private async System.Threading.Tasks.Task Run(Func<System.Threading.Tasks.Task> action, string what)
